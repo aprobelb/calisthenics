@@ -21,17 +21,6 @@ function pictureIndex(index, version) {
   if (version === 2 && (index === 10 || index === 15)) return 12;
   return index < 6 ? index : 6 + (index - 6) % 5;
 }
-function targetFor(step, index, version) {
-  if (version !== 2) return step[2];
-  const limits = {6:[3,6],7:[6,10],8:[6,10],9:[10,15],11:[3,6],13:[6,10],14:[10,15],16:[3,6],17:[6,10]};
-  const range = limits[index];
-  if (!range) return step[2];
-  const baseline = data.history.find(item => item.id !== data.active?.id);
-  const value = baseline?.counts[index];
-  if (!Number.isInteger(value) || value < 1) return step[2];
-  const target = Math.min(range[1], value);
-  return 'Ориентир · ' + target + ' (' + step[4] + ')';
-}
 
 let data = {active:null, history:[], program:null};
 function validProgram(plan) {
@@ -39,7 +28,8 @@ function validProgram(plan) {
     && plan.steps.every(step => Array.isArray(step) && step.length === 5
       && step.every(part => typeof part === 'string' && part.length > 0 && part.length <= 1000));
 }
-function currentPlan() { return validProgram(data.program) ? data.program : null; }
+let publishedProgram = null;
+function currentPlan() { return publishedProgram ?? (validProgram(data.program) ? data.program : null); }
 try {
   const stored = JSON.parse(localStorage.getItem(key));
   if (stored && Array.isArray(stored.history)) data = stored;
@@ -64,7 +54,7 @@ function restSeconds(index) {
 }
 function start() {
   const now = Date.now();
-  data.active = {id:String(now) + '-' + Math.random().toString(36).slice(2), started:now, version:currentPlan()?.version ?? 1, index:0, counts:[], rest:0, exerciseEnd:0};
+  data.active = {id:String(now) + '-' + Math.random().toString(36).slice(2), started:now, version:currentPlan()?.version ?? 1, plan:currentPlan()?.steps ?? null, index:0, counts:[], rest:0, exerciseEnd:0};
   armStep(data.active, now);
   save();
   render();
@@ -175,7 +165,7 @@ function render(focus = true) {
   const session = data.active;
   const index = session?.index ?? 0;
   const version = session ? (session.version ?? 1) : (currentPlan()?.version ?? 1);
-  const plan = version === 2 ? (currentPlan()?.steps ?? steps) : steps;
+  const plan = version === 2 ? (session?.plan ?? currentPlan()?.steps ?? steps) : steps;
   const step = plan[index];
   const resting = Boolean(session?.rest);
   const finished = !step;
@@ -189,7 +179,7 @@ function render(focus = true) {
     item.textContent = phase + ' · ' + name + ' — ' + target;
     return item;
   }));
-  const target = step ? targetFor(step,index,version) : 'Результат сохранён в истории';
+  const target = step ? step[2] : 'Результат сохранён в истории';
   byId('target').textContent = resting ? 'Дальше · ' + step[1] + ' · ' + target : target;
   byId('technique').textContent = step?.[3] ?? 'Выбери тренировки в истории, чтобы сравнить повторения.';
   byId('start').hidden = Boolean(session) && !finished;
@@ -206,6 +196,7 @@ function render(focus = true) {
   drawExercise(step, index);
   updateHistory();
   if (finished) byId('history').open = true;
+  updatePublishButton();
   updateClock();
 }
 form.addEventListener('submit', event => {
@@ -217,7 +208,6 @@ byId('back').addEventListener('click', goBack);
 byId('skipRest').addEventListener('click', finishRest);
 for (const id of ['first','second']) byId(id).addEventListener('change', renderComparison);
 
-render(false);
 setInterval(updateClock, 200);
 
 
@@ -272,3 +262,45 @@ byId('historyFile').addEventListener('change', async event => {
     input.value = '';
   }
 });
+
+const githubRepo = 'https://github.com/aprobelb/calisthenics';
+let publishedIds = new Map();
+function updatePublishButton() {
+  byId('publish').disabled = !data.history.some(item => item.date > (publishedIds.get(item.id) ?? 0));
+}
+async function loadPublishedWorkout() {
+  if (!['https:','http:'].includes(location.protocol)) return;
+  try {
+    const [plan,history] = await Promise.all(['program','history'].map(async name => {
+      const response = await fetch('https://raw.githubusercontent.com/aprobelb/calisthenics/main/data/' + name + '.json',{cache:'no-store'});
+      if (!response.ok) throw Error('GitHub data unavailable');
+      return response.json();
+    }));
+    if (!validProgram(plan) || !Array.isArray(history)) throw Error('Invalid GitHub data');
+    publishedProgram = plan;
+    publishedIds = new Map(history.map(item => [item.id,item.date]));
+    const merged = new Map(history.map(item => [item.id,item]));
+    for (const item of data.history) {
+      if (!merged.has(item.id) || item.date > merged.get(item.id).date) merged.set(item.id,item);
+    }
+    data.history = [...merged.values()].sort((a,b) => b.date-a.date);
+    save();
+    render(false);
+    updatePublishButton();
+  } catch {
+    byId('historyStatus').textContent = 'Данные GitHub сейчас недоступны. Можно продолжить с локальной копией.';
+  }
+}
+function publishWorkout() {
+  const item = data.history.find(record => record.date > (publishedIds.get(record.id) ?? 0));
+  if (!item) return;
+  const {id,date,version,counts} = item;
+  const issue = new URL(githubRepo + '/issues/new');
+  issue.searchParams.set('title','Тренировка · ' + dateFormat.format(date));
+  issue.searchParams.set('body','<!-- calisthenics-workout -->\n```json\n' + JSON.stringify({id,date,version,counts}) + '\n```');
+  window.open(issue,'_blank','noopener');
+}
+byId('publish').addEventListener('click',publishWorkout);
+render(false);
+loadPublishedWorkout();
+window.addEventListener('focus',loadPublishedWorkout);

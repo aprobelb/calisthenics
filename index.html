@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Калистеника</title><link rel="stylesheet" href="style.css">
 <main>
-<h1>Калистеника</h1>
+<h1>Калистеника</h1><p class="row"><a href="https://github.com/aprobelb/calisthenics">GitHub</a> · <a href="https://github.com/aprobelb/calisthenics/blob/main/AGENTS.md">Для ИИ</a> · <a href="https://github.com/aprobelb/calisthenics/blob/main/data/program.json">Программа</a> · <a href="https://github.com/aprobelb/calisthenics/blob/main/data/history.json">Результаты</a></p>
 <p id="warning" role="alert" hidden></p>
 <div id="progressText" class="muted"></div>
 <progress id="progress" aria-label="Выполненные шаги"></progress>
@@ -29,7 +29,7 @@
 </section>
 <details id="history">
 <summary>История и сравнение</summary>
-<p id="historyHint"></p><p id="historyStatus" class="muted" aria-live="polite"></p><div class="row"><button id="exportHistory" type="button">Скачать резервную копию</button><button id="importHistory" type="button">Загрузить программу или историю</button><input id="historyFile" type="file" accept=".json,application/json" hidden></div>
+<p id="historyHint"></p><p id="historyStatus" class="muted" aria-live="polite"></p><div class="row"><button id="publish" class="primary" type="button" disabled>Сохранить на GitHub</button><button id="exportHistory" type="button">Скачать резервную копию</button><button id="importHistory" type="button">Загрузить программу или историю</button><input id="historyFile" type="file" accept=".json,application/json" hidden></div>
 <div class="row" id="selectors">
 <label>Тренировка <select id="first"></select></label>
 <label>Сравнить с <select id="second"></select></label>
