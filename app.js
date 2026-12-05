@@ -33,7 +33,13 @@ function targetFor(step, index, version) {
   return 'Ориентир · ' + target + ' (' + step[4] + ')';
 }
 
-let data = {active:null, history:[]};
+let data = {active:null, history:[], program:null};
+function validProgram(plan) {
+  return plan?.version === 2 && Array.isArray(plan.steps) && plan.steps.length === steps.length
+    && plan.steps.every(step => Array.isArray(step) && step.length === 5
+      && step.every(part => typeof part === 'string' && part.length > 0 && part.length <= 1000));
+}
+function currentPlan() { return validProgram(data.program) ? data.program : null; }
 try {
   const stored = JSON.parse(localStorage.getItem(key));
   if (stored && Array.isArray(stored.history)) data = stored;
@@ -58,7 +64,7 @@ function restSeconds(index) {
 }
 function start() {
   const now = Date.now();
-  data.active = {id:String(now) + '-' + Math.random().toString(36).slice(2), started:now, version:2, index:0, counts:[], rest:0, exerciseEnd:0};
+  data.active = {id:String(now) + '-' + Math.random().toString(36).slice(2), started:now, version:currentPlan()?.version ?? 1, index:0, counts:[], rest:0, exerciseEnd:0};
   armStep(data.active, now);
   save();
   render();
@@ -168,8 +174,9 @@ function renderComparison() {
 function render(focus = true) {
   const session = data.active;
   const index = session?.index ?? 0;
-  const version = session ? (session.version ?? 1) : 2;
-  const step = (version === 2 ? nextSteps : steps)[index];
+  const version = session ? (session.version ?? 1) : (currentPlan()?.version ?? 1);
+  const plan = version === 2 ? (currentPlan()?.steps ?? steps) : steps;
+  const step = plan[index];
   const resting = Boolean(session?.rest);
   const finished = !step;
   byId('progress').max = steps.length;
@@ -177,6 +184,11 @@ function render(focus = true) {
   byId('progressText').textContent = 'Пройдено ' + index + ' из ' + steps.length;
   byId('phase').textContent = step ? step[0] : '';
   byId('exercise').textContent = resting ? 'Перерыв' : (step?.[1] ?? 'Тренировка завершена');
+  byId('plan').replaceChildren(...plan.map(([phase,name,target]) => {
+    const item = document.createElement('li');
+    item.textContent = phase + ' · ' + name + ' — ' + target;
+    return item;
+  }));
   const target = step ? targetFor(step,index,version) : 'Результат сохранён в истории';
   byId('target').textContent = resting ? 'Дальше · ' + step[1] + ' · ' + target : target;
   byId('technique').textContent = step?.[3] ?? 'Выбери тренировки в истории, чтобы сравнить повторения.';
@@ -204,21 +216,17 @@ byId('start').addEventListener('click', start);
 byId('back').addEventListener('click', goBack);
 byId('skipRest').addEventListener('click', finishRest);
 for (const id of ['first','second']) byId(id).addEventListener('change', renderComparison);
-for (const [phase,name,target] of nextSteps) {
-  const item = document.createElement('li');
-  item.textContent = phase + ' · ' + name + ' — ' + target;
-  byId('plan').append(item);
-}
+
 render(false);
 setInterval(updateClock, 200);
 
 
 function exportHistory() {
-  const blob = new Blob([JSON.stringify(data.history,null,2)],{type:'application/json'});
+  const blob = new Blob([JSON.stringify({program:currentPlan(),history:data.history},null,2)],{type:'application/json'});
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'calisthenics-history.json';
+  link.download = 'calisthenics-backup.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url),1000);
 }
@@ -231,7 +239,14 @@ byId('historyFile').addEventListener('change', async event => {
   if (!file) return;
   const status = byId('historyStatus');
   try {
-    const incoming = JSON.parse(await file.text());
+    const imported = JSON.parse(await file.text());
+    const plan = validProgram(imported) ? imported : imported?.program;
+    const incoming = Array.isArray(imported) ? imported : (imported?.history ?? (validProgram(plan) ? [] : null));
+    if (plan && !validProgram(plan)) throw new Error('Invalid plan');
+    if (plan && data.active && data.active.index < steps.length) {
+      status.textContent = 'Заверши текущую тренировку перед загрузкой новой программы.';
+      return;
+    }
     if (!Array.isArray(incoming) || !incoming.every(item => item
       && typeof item.id === 'string' && item.id.length > 0
       && Number.isSafeInteger(item.date) && item.date > 0 && item.date < 8640000000000000
@@ -246,13 +261,13 @@ byId('historyFile').addEventListener('change', async event => {
       if (!current || date > current.date) merged.set(id,{id,date,version:version ?? 1,counts});
     }
     const history = [...merged.values()].sort((a,b) => b.date-a.date);
-    const next = {...data,history};
+    const next = {...data,history,program:plan ?? data.program ?? null};
     localStorage.setItem(key,JSON.stringify(next));
-    data.history = history;
-    status.textContent = 'Тренировок в истории: ' + history.length;
+    data = next;
+    status.textContent = (plan ? 'Программа загружена. ' : '') + 'Тренировок в истории: ' + history.length;
     render(false);
   } catch {
-    status.textContent = 'Загрузить историю не удалось. Выбери JSON, скачанный из приложения.';
+    status.textContent = 'Файл не удалось загрузить. Выбери JSON с программой или историей.';
   } finally {
     input.value = '';
   }
