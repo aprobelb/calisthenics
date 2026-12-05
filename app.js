@@ -273,9 +273,18 @@ async function loadPublishedWorkout() {
   if (!['https:','http:'].includes(location.protocol)) return;
   try {
     const [plan,history] = await Promise.all(['program','history'].map(async name => {
-      const response = await fetch('https://raw.githubusercontent.com/aprobelb/calisthenics/main/data/' + name + '.json',{cache:'no-store'});
-      if (!response.ok) throw Error('GitHub data unavailable');
-      return response.json();
+      try {
+        const response = await fetch('https://raw.githubusercontent.com/aprobelb/calisthenics/main/data/' + name + '.json',{
+          cache:'no-store',
+          signal:AbortSignal.timeout(6000)
+        });
+        if (response.ok) return await response.json();
+      } catch {
+        // GitHub Pages also serves the latest deployed snapshot.
+      }
+      const snapshot = await fetch('data/' + name + '.json',{cache:'no-store'});
+      if (!snapshot.ok) throw Error('GitHub data unavailable');
+      return snapshot.json();
     }));
     if (!validProgram(plan) || !Array.isArray(history)) throw Error('Invalid GitHub data');
     publishedProgram = plan;
@@ -292,6 +301,7 @@ async function loadPublishedWorkout() {
     autoPublish();
   } catch {
     byId('historyStatus').textContent = 'Данные GitHub сейчас недоступны. Можно продолжить с локальной копией.';
+    if (githubToken() && !loadedPublishedHistory) autoStatus('Токен подключён. Не удалось прочитать историю из GitHub.');
   }
 }
 function issueFields(item) {
@@ -342,7 +352,11 @@ function autoStatus(text) {
 }
 async function autoPublish() {
   const token = githubToken();
-  if (!token || publishing || !loadedPublishedHistory) return;
+  if (!token || publishing) return;
+  if (!loadedPublishedHistory) {
+    autoStatus('Токен подключён. Не удалось прочитать историю из GitHub.');
+    return;
+  }
   for (const [id,date] of submitted) {
     if ((publishedIds.get(id) ?? 0) >= date) submitted.delete(id);
   }
@@ -377,34 +391,74 @@ async function autoPublish() {
     publishing = false;
   }
 }
-byId('autoForm').addEventListener('submit',async event => {
-  event.preventDefault();
+async function enableAutosave() {
   const field = byId('githubToken');
-  const token = field.value.trim();
+  const token = field.value.replace(/\s/g,'');
+  const button = byId('enableAuto');
+  if (button.disabled) return;
   if (!/^github_pat_[A-Za-z0-9_]+$/.test(token)) {
-    autoStatus('Вставь fine-grained token GitHub.');
+    autoStatus('Нужен fine-grained token. Он начинается с github_pat_.');
     return;
   }
+  button.disabled = true;
+  autoStatus('Проверяю токен и доступ к репозиторию…');
   try {
     const response = await githubRequest('/user',token);
-    if (!response.ok || (await response.json()).login !== 'aprobelb') {
-      autoStatus('Используй действующий токен от аккаунта aprobelb.');
+    if (!response.ok) {
+      autoStatus(response.status === 401
+        ? 'GitHub отклонил токен (401). Проверь, что он скопирован полностью и срок действия не истёк.'
+        : 'GitHub отклонил проверку аккаунта (HTTP ' + response.status + ').');
       return;
     }
-    localStorage.setItem(tokenKey,token);
+    const user = await response.json();
+    if (user.login.toLowerCase() !== 'aprobelb') {
+      autoStatus('Токен принадлежит аккаунту ' + user.login + '. Нужен токен от aprobelb.');
+      return;
+    }
+    // A request without the required title can validate access without creating an issue.
+    const issueAccess = await githubRequest('/repos/aprobelb/calisthenics/issues',token,{
+      method:'POST',
+      body:'{}'
+    });
+    const issueCheck = await issueAccess.json();
+    const missingTitle = issueAccess.status === 422 && (
+      issueCheck.message?.includes("title") ||
+      issueCheck.errors?.some?.(error => error.field === 'title')
+    );
+    if (!missingTitle) {
+      autoStatus('Проверка записи не прошла (HTTP ' + issueAccess.status +
+        '). В настройках токена выбери aprobelb/calisthenics и Issues → Read and write.');
+      return;
+    }
+    try {
+      localStorage.setItem(tokenKey,token);
+    } catch {
+      autoStatus('Браузер заблокировал сохранение токена. Открой сайт в обычной вкладке.');
+      return;
+    }
     field.value = '';
     autoStatus('Автосохранение включено в этом браузере.');
     await loadPublishedWorkout();
   } catch {
-    autoStatus('Не удалось подключиться к GitHub или сохранить токен в браузере.');
+    autoStatus('Браузер не смог связаться с api.github.com. Попробуй включить автосохранение в обычной вкладке.');
+  } finally {
+    button.disabled = false;
+  }
+}
+byId('enableAuto').addEventListener('click',enableAutosave);
+byId('githubToken').addEventListener('keydown',event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    enableAutosave();
   }
 });
+byId('enableAuto').disabled = false;
 byId('disableAuto').addEventListener('click',() => {
   localStorage.removeItem(tokenKey);
   autoStatus('Автосохранение выключено.');
 });
 byId('publish').addEventListener('click',publishWorkout);
-if (githubToken()) autoStatus('Автосохранение включено в этом браузере.');
+autoStatus(githubToken() ? 'Автосохранение включено в этом браузере.' : 'Автосохранение выключено.');
 render(false);
 loadPublishedWorkout();
 window.addEventListener('focus',loadPublishedWorkout);

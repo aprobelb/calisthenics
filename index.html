@@ -38,12 +38,12 @@
 <details id="autoSettings">
 <summary>Автосохранение на GitHub</summary>
 <p>Один раз создай <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> от аккаунта aprobelb. Выбери только репозиторий calisthenics и разрешение Issues → Read and write.</p>
-<form id="autoForm">
+<div id="autoForm">
 <label for="githubToken">Токен GitHub</label>
 <div class="row"><input id="githubToken" type="password" autocomplete="off" spellcheck="false" required>
-<button type="submit">Включить</button><button type="button" id="disableAuto">Выключить</button></div>
-</form>
-<p id="autoStatus" class="muted" aria-live="polite"></p>
+<button id="enableAuto" type="button" disabled>Включить</button><button type="button" id="disableAuto">Выключить</button></div>
+</div>
+<p id="autoStatus" class="muted" aria-live="polite">Загрузка настроек…</p>
 </details>
 </details>
 <details><summary>Вся программа</summary>
@@ -53,4 +53,4 @@
 </details>
 </main><script src="program.js"></script>
 <script src="illustrations.js"></script>
-<script src="app.js"></script></html>
+<script src="app.js?v=3"></script></html>
