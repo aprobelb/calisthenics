@@ -1,0 +1,18 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Spectral:wght@400;600;700&display=swap');
+:root{color-scheme:dark;font:18px/1.5 Spectral,Georgia,serif;background:#1a0f0a;color:#f5e6d3}
+*{box-sizing:border-box} body{max-width:850px;margin:auto;padding:clamp(14px,5vw,48px)}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;line-height:1.15;margin:0 0 12px;color:#ffdfa0}
+h1{font-size:clamp(32px,7vw,44px)} h2{font-size:clamp(25px,5vw,34px)} p{margin:0 0 12px}
+.panel,details{background:#2c1a10;border:1px solid #755038;border-radius:4px;padding:clamp(14px,4vw,28px);margin:16px 0;box-shadow:0 4px 18px #ca8a041c}
+.panel{border-top:2px solid #ca8a04;background:linear-gradient(140deg,#3d2517,#2c1a10 58%)}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.muted,small{color:#d0ba9d} strong,a{color:#ffd481}
+progress{width:100%;accent-color:#ca8a04} input,button,select{font:inherit;min-height:44px;padding:6px 12px;border-radius:4px;border:1px solid #a77738;background:#2c1a10;color:#ffe2ad}
+input{width:8ch} button,summary{cursor:pointer} button:disabled{opacity:.35;cursor:default}
+.primary{background:#ca8a04;color:#1a0f0a;font-weight:700;border-color:#e0a737;box-shadow:0 0 12px #ca8a0433}
+:focus-visible{outline:2px solid #ffce64;outline-offset:3px}
+[hidden]{display:none!important} label{display:block} form{margin:16px 0} summary{font-weight:700;color:#ffdfa0}
+#picture{margin:16px 0} #pose{display:block;width:100%;max-width:500px;height:clamp(195px,42vw,330px);object-fit:contain;filter:grayscale(1) sepia(.16);background:#fff;border:1px solid #a77738;border-radius:4px;margin:auto} figcaption{text-align:center;font-size:.78rem;margin-top:4px}
+#clock{font:700 clamp(36px,8vw,60px)/1.15 "Fira Code",monospace;color:#ffd481;margin:12px 0;display:block}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,3vw,17px);margin-top:12px} th,td{padding:6px 4px;border-bottom:1px solid #755038;text-align:left} td:not(:first-child){white-space:nowrap}
+ol{padding-left:24px} select{max-width:100%}

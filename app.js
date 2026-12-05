@@ -1,0 +1,260 @@
+function drawExercise(step, index) {
+  const image = byId('pose');
+  const caption = byId('picture');
+  const link = byId('reference');
+  caption.hidden = !step;
+  if (!step) return;
+  const exerciseIndex = pictureIndex(index, data.active?.version ?? 2);
+  const picture = pictures[exerciseIndex];
+  image.alt = step[1] + ' — демонстрация движения';
+  if (image.getAttribute('src') !== picture.url) image.src = picture.url;
+  link.href = picture.source;
+  link.textContent = picture.credit;
+}
+const byId = id => document.getElementById(id);
+const form = byId('entry');
+const field = byId('count');
+const key = 'calisthenics.quest.v1';
+const timed = {0:60, 5:10};
+function pictureIndex(index, version) {
+  if (version === 2 && index === 12) return 11;
+  if (version === 2 && (index === 10 || index === 15)) return 12;
+  return index < 6 ? index : 6 + (index - 6) % 5;
+}
+function targetFor(step, index, version) {
+  if (version !== 2) return step[2];
+  const limits = {6:[3,6],7:[6,10],8:[6,10],9:[10,15],11:[3,6],13:[6,10],14:[10,15],16:[3,6],17:[6,10]};
+  const range = limits[index];
+  if (!range) return step[2];
+  const baseline = data.history.find(item => item.id !== data.active?.id);
+  const value = baseline?.counts[index];
+  if (!Number.isInteger(value) || value < 1) return step[2];
+  const target = Math.min(range[1], value);
+  return 'Ориентир · ' + target + ' (' + step[4] + ')';
+}
+
+let data = {active:null, history:[]};
+try {
+  const stored = JSON.parse(localStorage.getItem(key));
+  if (stored && Array.isArray(stored.history)) data = stored;
+} catch { showStorageWarning(); }
+function showStorageWarning() {
+  byId('warning').hidden = false;
+  byId('warning').textContent = 'Хранилище недоступно. В этом окне результаты сохраняются только до закрытия страницы.';
+}
+function save() {
+  try { localStorage.setItem(key, JSON.stringify(data)); }
+  catch { showStorageWarning(); }
+}
+function armStep(session, now) {
+  session.rest = 0;
+  session.exerciseEnd = timed[session.index] ? now + timed[session.index] * 1000 : 0;
+}
+function restSeconds(index) {
+  if (index < 5 || index >= steps.length - 1) return 0;
+  if (index === 10 || index === 15) return 75;
+  if (index === 16 || (index === 12 && data.active?.version === 2)) return 60;
+  return 30;
+}
+function start() {
+  const now = Date.now();
+  data.active = {id:String(now) + '-' + Math.random().toString(36).slice(2), started:now, version:2, index:0, counts:[], rest:0, exerciseEnd:0};
+  armStep(data.active, now);
+  save();
+  render();
+}
+function record(value) {
+  const session = data.active;
+  if (!session || session.rest || session.index >= steps.length) return;
+  session.counts[session.index] = value;
+  const seconds = restSeconds(session.index);
+  session.index++;
+  const now = Date.now();
+  if (session.index === steps.length) {
+    data.history = data.history.filter(item => item.id !== session.id);
+    data.history.unshift({id:session.id, date:now, version:session.version ?? 1, counts:[...session.counts]});
+    session.exerciseEnd = 0;
+  } else if (seconds) {
+    session.rest = now + seconds * 1000;
+    session.exerciseEnd = 0;
+  } else {
+    armStep(session, now);
+  }
+  save();
+  render();
+}
+function finishRest() {
+  if (!data.active?.rest) return;
+  armStep(data.active, Date.now());
+  save();
+  render();
+}
+function goBack() {
+  const session = data.active;
+  if (!session?.index) return;
+  session.index--;
+  armStep(session, Date.now());
+  save();
+  render();
+}
+function updateClock() {
+  const session = data.active;
+  const clock = byId('clock');
+  const deadline = session?.rest || session?.exerciseEnd;
+  clock.hidden = !deadline;
+  if (!deadline) return;
+  const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  if (!remaining && session.rest) { finishRest(); return; }
+  clock.textContent = remaining ? Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0') : 'Время вышло';
+}
+const dateFormat = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'medium'});
+function updateHistory() {
+  const first = byId('first');
+  const second = byId('second');
+  const previous = [first.value, second.value];
+  for (const [index, select] of [first,second].entries()) {
+    const options = data.history.map(item => new Option(dateFormat.format(item.date), item.id));
+    if (index) options.unshift(new Option('Без сравнения', ''));
+    select.replaceChildren(...options);
+    select.value = data.history.some(item => item.id === previous[index])
+      ? previous[index] : (data.history[index]?.id ?? '');
+  }
+  renderComparison();
+}
+const groups = [
+  ['Подтягивания',[6,11,16],[6,11,16]],
+  ['Отжимания',[7,12,17],[7,17]],
+  ['Пайк-отжимания',[],[12]],
+  ['Выпады (на ногу)',[8,13],[8,13]],
+  ['Ягодичный мост',[9,14],[9,14]],
+  ['Мёртвый жук (на сторону)',[10,15],[]],
+  ['Обратные скручивания',[],[10,15]]
+];
+function slots(item, legacy, next) { return item?.version === 2 ? next : legacy; }
+
+function renderComparison() {
+  const a = data.history.find(item => item.id === byId('first').value);
+  const b = data.history.find(item => item.id === byId('second').value);
+  byId('selectors').hidden = !a;
+  byId('historyHint').hidden = Boolean(a);
+  byId('historyHint').textContent = 'Здесь появятся завершённые тренировки.';
+  const host = byId('comparison');
+  host.replaceChildren();
+  if (!a) return;
+  const table = document.createElement('table');
+  const header = table.createTHead().insertRow();
+  for (const label of b ? ['Упражнение','Первая','Вторая','Разница'] : ['Упражнение','Повторы']) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = label;
+    header.append(cell);
+  }
+  const body = table.createTBody();
+  const total = (item, indices) => indices.reduce((sum, i) => sum + item.counts[i], 0);
+  groups.forEach(([label, legacy, next]) => {
+    const currentSlots = slots(a,legacy,next);
+    const pastSlots = b ? slots(b,legacy,next) : [];
+    if (!currentSlots.length && !pastSlots.length) return;
+    const current = currentSlots.length ? total(a,currentSlots) : '—';
+    const past = pastSlots.length ? total(b,pastSlots) : '—';
+    const delta = current - past;
+    const comparable = currentSlots.length && currentSlots.length === pastSlots.length;
+    const values = b ? [label,current,past,comparable ? (delta > 0 ? '+' + delta : delta) : '—'] : [label,current];
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().textContent = value;
+  });
+  host.append(table);
+}
+function render(focus = true) {
+  const session = data.active;
+  const index = session?.index ?? 0;
+  const version = session ? (session.version ?? 1) : 2;
+  const step = (version === 2 ? nextSteps : steps)[index];
+  const resting = Boolean(session?.rest);
+  const finished = !step;
+  byId('progress').max = steps.length;
+  byId('progress').value = index;
+  byId('progressText').textContent = 'Пройдено ' + index + ' из ' + steps.length;
+  byId('phase').textContent = step ? step[0] : '';
+  byId('exercise').textContent = resting ? 'Перерыв' : (step?.[1] ?? 'Тренировка завершена');
+  const target = step ? targetFor(step,index,version) : 'Результат сохранён в истории';
+  byId('target').textContent = resting ? 'Дальше · ' + step[1] + ' · ' + target : target;
+  byId('technique').textContent = step?.[3] ?? 'Выбери тренировки в истории, чтобы сравнить повторения.';
+  byId('start').hidden = Boolean(session) && !finished;
+  byId('start').textContent = finished ? 'Новая тренировка' : 'Начать тренировку';
+  byId('back').hidden = !session || index === 0;
+  byId('rest').hidden = !resting;
+  form.hidden = !session || resting || finished;
+  if (!form.hidden) {
+    field.value = session.counts[index] ?? '';
+    byId('label').textContent = 'Сколько сделал (' + step[4] + ')';
+    if (focus) { field.focus(); field.select(); }
+  } else if (focus && resting) byId('skipRest').focus();
+  else if (focus && finished) byId('start').focus();
+  drawExercise(step, index);
+  updateHistory();
+  if (finished) byId('history').open = true;
+  updateClock();
+}
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  if (field.checkValidity()) record(Number(field.value));
+});
+byId('start').addEventListener('click', start);
+byId('back').addEventListener('click', goBack);
+byId('skipRest').addEventListener('click', finishRest);
+for (const id of ['first','second']) byId(id).addEventListener('change', renderComparison);
+for (const [phase,name,target] of nextSteps) {
+  const item = document.createElement('li');
+  item.textContent = phase + ' · ' + name + ' — ' + target;
+  byId('plan').append(item);
+}
+render(false);
+setInterval(updateClock, 200);
+
+
+function exportHistory() {
+  const blob = new Blob([JSON.stringify(data.history,null,2)],{type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'calisthenics-history.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+
+byId('exportHistory').addEventListener('click',exportHistory);
+byId('importHistory').addEventListener('click', () => byId('historyFile').click());
+byId('historyFile').addEventListener('change', async event => {
+  const input = event.currentTarget;
+  const file = input.files[0];
+  if (!file) return;
+  const status = byId('historyStatus');
+  try {
+    const incoming = JSON.parse(await file.text());
+    if (!Array.isArray(incoming) || !incoming.every(item => item
+      && typeof item.id === 'string' && item.id.length > 0
+      && Number.isSafeInteger(item.date) && item.date > 0 && item.date < 8640000000000000
+      && [1,2].includes(item.version ?? 1)
+      && Array.isArray(item.counts) && item.counts.length === steps.length
+      && item.counts.every(count => Number.isInteger(count) && count >= 0 && count <= 9999))) {
+      throw new Error('Invalid workout history');
+    }
+    const merged = new Map(data.history.map(item => [item.id,item]));
+    for (const {id,date,version,counts} of incoming) {
+      const current = merged.get(id);
+      if (!current || date > current.date) merged.set(id,{id,date,version:version ?? 1,counts});
+    }
+    const history = [...merged.values()].sort((a,b) => b.date-a.date);
+    const next = {...data,history};
+    localStorage.setItem(key,JSON.stringify(next));
+    data.history = history;
+    status.textContent = 'Тренировок в истории: ' + history.length;
+    render(false);
+  } catch {
+    status.textContent = 'Загрузить историю не удалось. Выбери JSON, скачанный из приложения.';
+  } finally {
+    input.value = '';
+  }
+});
+

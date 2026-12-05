@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Калистеника</title><link rel="stylesheet" href="style.css">
+<main>
+<h1>Калистеника</h1>
+<p id="warning" role="alert" hidden></p>
+<div id="progressText" class="muted"></div>
+<progress id="progress" aria-label="Выполненные шаги"></progress>
+<section class="panel">
+<p id="phase" class="muted"></p>
+<h2 id="exercise" aria-live="polite"></h2>
+<p><strong id="target"></strong></p>
+<figure id="picture"><img id="pose" alt=""><figcaption><a id="reference" target="_blank" rel="noopener"></a></figcaption></figure>
+<p id="technique"></p>
+
+<output id="clock" role="timer" aria-label="Таймер"></output>
+<div id="rest" class="row" hidden><button id="skipRest" class="primary" type="button">Закончить отдых</button></div>
+<form id="entry" hidden>
+<label id="label" for="count"></label>
+<div class="row">
+<input id="count" type="text" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" required autocomplete="off">
+<button class="primary" type="submit">Записать ↵</button>
+</div>
+<small>Введите фактическое число. 0 — пропустить упражнение.</small>
+</form>
+<div class="row">
+<button id="start" class="primary" type="button">Начать тренировку</button>
+<button id="back" type="button">Назад</button>
+</div>
+</section>
+<details id="history">
+<summary>История и сравнение</summary>
+<p id="historyHint"></p><p id="historyStatus" class="muted" aria-live="polite"></p><div class="row"><button id="exportHistory" type="button">Скачать историю</button><button id="importHistory" type="button">Загрузить историю</button><input id="historyFile" type="file" accept=".json,application/json" hidden></div>
+<div class="row" id="selectors">
+<label>Тренировка <select id="first"></select></label>
+<label>Сравнить с <select id="second"></select></label>
+</div>
+<div id="comparison"></div>
+</details>
+<details><summary>Вся программа</summary>
+<p>Две тренировки в неделю, с днём отдыха между ними. Перерывы по умолчанию: 30 секунд после упражнения, 75 секунд между кругами и перед финальными подходами, 60 секунд после пайк-отжиманий и между финальными подходами. Если история уже есть, ориентиры для прежних упражнений берутся из последней завершённой тренировки.</p>
+<ol id="plan"></ol>
+<p>Справочники по технике: <a href="https://www.nhs.uk/Livewell/fitness/Pages/how-to-warm-up.aspx">NHS</a> · <a href="https://www.nasm.org/resource-center/exercise-library">NASM</a>.</p>
+</details>
+</main><script src="program.js"></script>
+<script src="illustrations.js"></script>
+<script src="app.js"></script></html>
