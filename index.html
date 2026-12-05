@@ -18,8 +18,18 @@
 <label id="label" for="count"></label>
 <div class="row">
 <input id="count" type="text" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" required autocomplete="off">
+<button id="plannedMax" type="button" hidden>Макс. по плану</button>
 <button class="primary" type="submit">Записать ↵</button>
 </div>
+<label id="reserveLabel" hidden>Сколько ещё чистых повторов оставалось?
+<select id="reserve">
+<option value="">Пропустить</option>
+<option value="0">0</option>
+<option value="1">1</option>
+<option value="2">2</option>
+<option value="3+">3+</option>
+</select>
+</label>
 <small>Введите фактическое число. 0 — пропустить упражнение.</small>
 </form>
 <div class="row">
@@ -53,4 +63,4 @@
 </details>
 </main><script src="program.js"></script>
 <script src="illustrations.js"></script>
-<script src="app.js?v=3"></script></html>
+<script src="app.js?v=4"></script></html>

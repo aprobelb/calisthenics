@@ -13,6 +13,19 @@ function drawExercise(step, index) {
 }
 const byId = id => document.getElementById(id);
 const form = byId('entry');
+const reserveField = byId('reserve');
+const maxButton = byId('plannedMax');
+const reserveSteps = {12:'Пайк-отжимания',15:'Обратные скручивания',16:'Подтягивания'};
+function tracksReserve(index, version) {
+  return index === 16 || (version === 2 && (index === 12 || index === 15));
+}
+function validReserve(reserve, version, counts) {
+  return reserve === undefined || (reserve && typeof reserve === 'object' && !Array.isArray(reserve)
+    && Object.entries(reserve).every(([index,value]) => tracksReserve(Number(index),version)
+      && String(Number(index)) === index && counts[index] > 0 && ['0','1','2','3+'].includes(value)));
+}
+let entryKey = null;
+
 const field = byId('count');
 const key = 'calisthenics.quest.v1';
 const timed = {0:60, 5:10};
@@ -59,16 +72,21 @@ function start() {
   save();
   render();
 }
-function record(value) {
+function record(value, reserve = '') {
   const session = data.active;
   if (!session || session.rest || session.index >= steps.length) return;
   session.counts[session.index] = value;
+  if (tracksReserve(session.index,session.version)) {
+    session.reserve ??= {};
+    if (value > 0 && ['0','1','2','3+'].includes(reserve)) session.reserve[session.index] = reserve;
+    else delete session.reserve[session.index];
+  }
   const seconds = restSeconds(session.index);
   session.index++;
   const now = Date.now();
   if (session.index === steps.length) {
     data.history = data.history.filter(item => item.id !== session.id);
-    data.history.unshift({id:session.id, date:now, version:session.version ?? 1, counts:[...session.counts]});
+    data.history.unshift({id:session.id, date:now, version:session.version ?? 1, counts:[...session.counts], reserve:{...session.reserve}});
     session.exerciseEnd = 0;
   } else if (seconds) {
     session.rest = now + seconds * 1000;
@@ -160,6 +178,15 @@ function renderComparison() {
     const row = body.insertRow();
     for (const value of values) row.insertCell().textContent = value;
   });
+  for (const index of [16,12,15]) {
+    const current = a.reserve?.[index];
+    const past = b?.reserve?.[index];
+    if (current === undefined && past === undefined) continue;
+    const label = reserveSteps[index] + ' · запас';
+    const values = b ? [label,current ?? '—',past ?? '—','—'] : [label,current];
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().textContent = value;
+  }
   host.append(table);
 }
 function render(focus = true) {
@@ -189,11 +216,25 @@ function render(focus = true) {
   byId('rest').hidden = !resting;
   form.hidden = !session || resting || finished;
   if (!form.hidden) {
-    field.value = session.counts[index] ?? '';
+    const currentEntry = session.id + '/' + index;
+    if (entryKey !== currentEntry) {
+      field.value = session.counts[index] ?? '';
+      reserveField.value = session.reserve?.[index] ?? '';
+      entryKey = currentEntry;
+    }
+    byId('reserveLabel').hidden = !tracksReserve(index,version);
+    const targetCount = target.match(/^(\d{1,4})(?:\s*[–—-]\s*(\d{1,4}))?(?=\s|$)/);
+    const max = targetCount?.[2] ?? targetCount?.[1];
+    maxButton.hidden = !max;
+    maxButton.value = max ?? '';
+    maxButton.textContent = max ? 'Макс. по плану · ' + max : '';
     byId('label').textContent = 'Сколько сделал (' + step[4] + ')';
     if (focus) { field.focus(); field.select(); }
-  } else if (focus && resting) byId('skipRest').focus();
-  else if (focus && finished) byId('start').focus();
+  } else {
+    entryKey = null;
+    if (focus && resting) byId('skipRest').focus();
+    else if (focus && finished) byId('start').focus();
+  }
   drawExercise(step, index);
   updateHistory();
   if (finished) byId('history').open = true;
@@ -202,7 +243,12 @@ function render(focus = true) {
 }
 form.addEventListener('submit', event => {
   event.preventDefault();
-  if (field.checkValidity()) record(Number(field.value));
+  if (field.checkValidity()) record(Number(field.value), reserveField.value);
+});
+maxButton.addEventListener('click', () => {
+  field.value = maxButton.value;
+  field.focus();
+  field.select();
 });
 byId('start').addEventListener('click', start);
 byId('back').addEventListener('click', goBack);
@@ -243,13 +289,14 @@ byId('historyFile').addEventListener('change', async event => {
       && Number.isSafeInteger(item.date) && item.date > 0 && item.date < 8640000000000000
       && [1,2].includes(item.version ?? 1)
       && Array.isArray(item.counts) && item.counts.length === steps.length
-      && item.counts.every(count => Number.isInteger(count) && count >= 0 && count <= 9999))) {
+      && item.counts.every(count => Number.isInteger(count) && count >= 0 && count <= 9999)
+      && validReserve(item.reserve,item.version,item.counts))) {
       throw new Error('Invalid workout history');
     }
     const merged = new Map(data.history.map(item => [item.id,item]));
-    for (const {id,date,version,counts} of incoming) {
+    for (const {id,date,version,counts,reserve} of incoming) {
       const current = merged.get(id);
-      if (!current || date > current.date) merged.set(id,{id,date,version:version ?? 1,counts});
+      if (!current || date > current.date) merged.set(id,{id,date,version:version ?? 1,counts,reserve});
     }
     const history = [...merged.values()].sort((a,b) => b.date-a.date);
     const next = {...data,history,program:plan ?? data.program ?? null};
@@ -305,11 +352,11 @@ async function loadPublishedWorkout() {
   }
 }
 function issueFields(item) {
-  const {id,date,version,counts} = item;
+  const {id,date,version,counts,reserve} = item;
   const fence = String.fromCharCode(96).repeat(3);
   return {
     title:'Тренировка · ' + dateFormat.format(date),
-    body:'<!-- calisthenics-workout -->\n' + fence + 'json\n' + JSON.stringify({id,date,version,counts}) + '\n' + fence
+    body:'<!-- calisthenics-workout -->\n' + fence + 'json\n' + JSON.stringify({id,date,version,counts,reserve}) + '\n' + fence
   };
 }
 function publishWorkout() {
