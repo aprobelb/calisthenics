@@ -257,4 +257,3 @@ byId('historyFile').addEventListener('change', async event => {
     input.value = '';
   }
 });
-
