@@ -78,6 +78,7 @@ function record(value) {
   }
   save();
   render();
+  if (session.index === steps.length) autoPublish();
 }
 function finishRest() {
   if (!data.active?.rest) return;
@@ -279,6 +280,7 @@ async function loadPublishedWorkout() {
     if (!validProgram(plan) || !Array.isArray(history)) throw Error('Invalid GitHub data');
     publishedProgram = plan;
     publishedIds = new Map(history.map(item => [item.id,item.date]));
+    loadedPublishedHistory = true;
     const merged = new Map(history.map(item => [item.id,item]));
     for (const item of data.history) {
       if (!merged.has(item.id) || item.date > merged.get(item.id).date) merged.set(item.id,item);
@@ -287,20 +289,126 @@ async function loadPublishedWorkout() {
     save();
     render(false);
     updatePublishButton();
+    autoPublish();
   } catch {
     byId('historyStatus').textContent = 'Данные GitHub сейчас недоступны. Можно продолжить с локальной копией.';
   }
 }
+function issueFields(item) {
+  const {id,date,version,counts} = item;
+  const fence = String.fromCharCode(96).repeat(3);
+  return {
+    title:'Тренировка · ' + dateFormat.format(date),
+    body:'<!-- calisthenics-workout -->\n' + fence + 'json\n' + JSON.stringify({id,date,version,counts}) + '\n' + fence
+  };
+}
 function publishWorkout() {
   const item = data.history.find(record => record.date > (publishedIds.get(record.id) ?? 0));
   if (!item) return;
-  const {id,date,version,counts} = item;
   const issue = new URL(githubRepo + '/issues/new');
-  issue.searchParams.set('title','Тренировка · ' + dateFormat.format(date));
-  issue.searchParams.set('body','<!-- calisthenics-workout -->\n```json\n' + JSON.stringify({id,date,version,counts}) + '\n```');
+  issue.search = new URLSearchParams(issueFields(item));
   window.open(issue,'_blank','noopener');
 }
+
+const tokenKey = 'calisthenics.github.token.v1';
+const submissionKey = 'calisthenics.github.submissions.v1';
+const api = 'https://api.github.com';
+let publishing = false;
+let loadedPublishedHistory = false;
+let submitted = new Map();
+try {
+  submitted = new Map(JSON.parse(localStorage.getItem(submissionKey) ?? '[]'));
+} catch {
+  // A fresh tab can still use the published history.
+}
+function githubToken() {
+  try { return localStorage.getItem(tokenKey); }
+  catch { return null; }
+}
+function githubRequest(path, token, options = {}) {
+  return fetch(api + path,{
+    ...options,
+    headers:{
+      Accept:'application/vnd.github+json',
+      Authorization:'Bearer ' + token,
+      'Content-Type':'application/json',
+      'X-GitHub-Api-Version':'2022-11-28'
+    },
+    signal:AbortSignal.timeout(12000)
+  });
+}
+function autoStatus(text) {
+  byId('autoStatus').textContent = text;
+}
+async function autoPublish() {
+  const token = githubToken();
+  if (!token || publishing || !loadedPublishedHistory) return;
+  for (const [id,date] of submitted) {
+    if ((publishedIds.get(id) ?? 0) >= date) submitted.delete(id);
+  }
+  const pending = data.history.filter(record => record.date > (publishedIds.get(record.id) ?? 0));
+  if (!pending.length) {
+    autoStatus('Автосохранение включено. История на GitHub актуальна.');
+    return;
+  }
+  if (submitted.size) {
+    autoStatus('Результат отправлен. GitHub обновляет историю.');
+    return;
+  }
+  publishing = true;
+  try {
+    const item = pending.at(-1);
+    const response = await githubRequest('/repos/aprobelb/calisthenics/issues',token,{
+      method:'POST',
+      body:JSON.stringify(issueFields(item))
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    submitted.set(item.id,item.date);
+    localStorage.setItem(submissionKey,JSON.stringify([...submitted]));
+    autoStatus('Результат отправлен. GitHub обновляет историю.');
+    setTimeout(loadPublishedWorkout,12000);
+  } catch (error) {
+    const denied = ['401','403','404'].includes(error.message);
+    autoStatus(denied
+      ? 'GitHub не принял токен. Проверь доступ к calisthenics и разрешение Issues.'
+      : 'Отправить результат пока не удалось. Он сохранён в этом браузере.');
+    byId('autoSettings').open = true;
+  } finally {
+    publishing = false;
+  }
+}
+byId('autoForm').addEventListener('submit',async event => {
+  event.preventDefault();
+  const field = byId('githubToken');
+  const token = field.value.trim();
+  if (!/^github_pat_[A-Za-z0-9_]+$/.test(token)) {
+    autoStatus('Вставь fine-grained token GitHub.');
+    return;
+  }
+  try {
+    const response = await githubRequest('/user',token);
+    if (!response.ok || (await response.json()).login !== 'aprobelb') {
+      autoStatus('Используй действующий токен от аккаунта aprobelb.');
+      return;
+    }
+    localStorage.setItem(tokenKey,token);
+    field.value = '';
+    autoStatus('Автосохранение включено в этом браузере.');
+    await loadPublishedWorkout();
+  } catch {
+    autoStatus('Не удалось подключиться к GitHub или сохранить токен в браузере.');
+  }
+});
+byId('disableAuto').addEventListener('click',() => {
+  localStorage.removeItem(tokenKey);
+  autoStatus('Автосохранение выключено.');
+});
 byId('publish').addEventListener('click',publishWorkout);
+if (githubToken()) autoStatus('Автосохранение включено в этом браузере.');
 render(false);
 loadPublishedWorkout();
 window.addEventListener('focus',loadPublishedWorkout);
+window.addEventListener('online',loadPublishedWorkout);
+setInterval(() => {
+  if (githubToken() && submitted.size && document.visibilityState === 'visible') loadPublishedWorkout();
+},30000);

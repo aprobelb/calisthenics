@@ -35,6 +35,16 @@
 <label>Сравнить с <select id="second"></select></label>
 </div>
 <div id="comparison"></div>
+<details id="autoSettings">
+<summary>Автосохранение на GitHub</summary>
+<p>Один раз создай <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> от аккаунта aprobelb. Выбери только репозиторий calisthenics и разрешение Issues → Read and write.</p>
+<form id="autoForm">
+<label for="githubToken">Токен GitHub</label>
+<div class="row"><input id="githubToken" type="password" autocomplete="off" spellcheck="false" required>
+<button type="submit">Включить</button><button type="button" id="disableAuto">Выключить</button></div>
+</form>
+<p id="autoStatus" class="muted" aria-live="polite"></p>
+</details>
 </details>
 <details><summary>Вся программа</summary>
 <p>Две тренировки в неделю, с днём отдыха между ними. Перерывы по умолчанию: 30 секунд после упражнения, 75 секунд между кругами и перед финальными подходами, 60 секунд между финальными подходами. Личную программу можно загрузить в разделе истории.</p>

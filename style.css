@@ -16,3 +16,5 @@ input{width:8ch} button,summary{cursor:pointer} button:disabled{opacity:.35;curs
 #clock{font:700 clamp(36px,8vw,60px)/1.15 "Fira Code",monospace;color:#ffd481;margin:12px 0;display:block}
 table{width:100%;border-collapse:collapse;font-size:clamp(14px,3vw,17px);margin-top:12px} th,td{padding:6px 4px;border-bottom:1px solid #755038;text-align:left} td:not(:first-child){white-space:nowrap}
 ol{padding-left:24px} select{max-width:100%}
+
+#githubToken{width:min(100%,36ch)}
