@@ -237,7 +237,10 @@ function render(focus = true) {
   }
   drawExercise(step, index);
   updateHistory();
-  if (finished) byId('history').open = true;
+  if (finished) {
+    byId('history').open = true;
+    if (!githubToken()) byId('autoSettings').open = true;
+  }
   updatePublishButton();
   updateClock();
 }
@@ -505,7 +508,7 @@ byId('disableAuto').addEventListener('click',() => {
   autoStatus('Автосохранение выключено.');
 });
 byId('publish').addEventListener('click',publishWorkout);
-autoStatus(githubToken() ? 'Автосохранение включено в этом браузере.' : 'Автосохранение выключено.');
+autoStatus(githubToken() ? 'Автосохранение включено в этом браузере.' : 'Автосохранение выключено в этом браузере. Включи его в настройках истории.');
 render(false);
 loadPublishedWorkout();
 window.addEventListener('focus',loadPublishedWorkout);
