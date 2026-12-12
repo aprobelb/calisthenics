@@ -477,3 +477,10 @@ td[colspan] {
 .panel:has(#picture[hidden]) .controls {
   margin-top: 18px;
 }
+#coach {
+  border-left: 3px solid var(--gold);
+  padding: 10px 12px;
+  background: #59391970;
+  color: #ffdfa7;
+  font-size: 15px;
+}

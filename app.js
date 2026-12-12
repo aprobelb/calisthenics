@@ -269,6 +269,7 @@ function render(focus = true) {
   if (focus && matchMedia('(max-width:760px)').matches) {
     document.querySelector('.panel').scrollIntoView({block:'start'});
   }
+  updateCoach();
   showPrevious(index,version);
   showReserve();
   drawExercise(step, index);
@@ -280,12 +281,14 @@ function render(focus = true) {
   updatePublishButton();
   updateClock();
 }
+field.addEventListener('input',updateCoach);
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (field.checkValidity()) record(Number(field.value), reserveField.value);
 });
 maxButton.addEventListener('click', () => {
   field.value = maxButton.value;
+  updateCoach();
   field.focus();
   field.select();
 });

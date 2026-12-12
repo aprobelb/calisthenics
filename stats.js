@@ -159,6 +159,8 @@ function showStats(item) {
     );
   }
   if (stats) {
+    const pace = paceSummary(item.counts, stats.targets, stats.plannedRests, stats.rests, item.counts.length);
+    host.append(element('p', paceText(pace)));
     const totalRest = rests.reduce((a, b) => a + b, 0);
     const hits = work.filter((n, i) => n > 0 && n >= parseInt(stats.targets[i + 6], 10)).length;
     host.append(
@@ -168,7 +170,7 @@ function showStats(item) {
       ),
     );
     host.append(
-      element('small', 'Время шага включает ввод результата и время в фоне. Пауза указана после подхода.'),
+      element('small', 'Время шага включает ввод результата и время в фоне. Пауза измерена от записи результата до окончания таймера или нажатия «Закончить отдых».'),
     );
   }
   const table = element('table', '');
