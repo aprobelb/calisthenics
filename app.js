@@ -67,6 +67,7 @@ function restSeconds(index) {
   return 30;
 }
 function start() {
+  chime(329.63, 392);
   const now = Date.now();
   data.active = {id:String(now) + '-' + Math.random().toString(36).slice(2), started:now, version:currentPlan()?.version ?? 1, plan:currentPlan()?.steps ?? null, index:0, counts:[], rest:0, exerciseEnd:0};
   armStep(data.active, now);
@@ -88,6 +89,8 @@ function record(value, reserve = '') {
   session.plannedRests ??= [];
   session.plannedRests[session.index] = seconds;
   session.index++;
+  if (session.index === steps.length) chime(261.63, 329.63, 392, 523.25);
+  else if (value > 0) chime(392);
   const now = Date.now();
   if (session.index === steps.length) {
     data.history = data.history.filter(item => item.id !== session.id);
@@ -126,6 +129,7 @@ function goBack() {
   save();
   render();
 }
+let soundedDeadline = 0;
 function updateClock() {
   const session = data.active;
   const clock = byId('clock');
@@ -133,6 +137,13 @@ function updateClock() {
   clock.hidden = !deadline;
   if (!deadline) return;
   const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  if (!remaining && soundedDeadline !== deadline) {
+    soundedDeadline = deadline;
+    if (Date.now() - deadline < 5000) {
+      if (session.rest) chime(392, 523.25);
+      else chime(523.25, 392);
+    }
+  }
   if (!remaining && session.rest) { finishRest(); return; }
   clock.textContent = remaining ? Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0') : 'Время вышло';
 }

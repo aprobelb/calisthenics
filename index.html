@@ -13,6 +13,10 @@
         <a href="https://github.com/aprobelb/calisthenics/blob/main/data/program.json">Программа</a> ·
         <a href="https://github.com/aprobelb/calisthenics/blob/main/data/history.json">Результаты</a>
       </p>
+      <div class="row">
+        <button type="button" id="sound">♫ Звук</button>
+        <input id="volume" type="range" min="0" max="100" step="5" aria-label="Громкость сигналов" style="accent-color:var(--gold);width:125px;padding:0" />
+      </div>
     </header>
     <p id="warning" role="alert" hidden></p>
     <div id="progressText" class="muted"></div>
@@ -150,5 +154,6 @@
   <script src="program.js"></script>
   <script src="illustrations.js"></script>
   <script src="stats.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="sound.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </html>
