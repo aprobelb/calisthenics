@@ -42,7 +42,7 @@ function validProgram(plan) {
       && step.every(part => typeof part === 'string' && part.length > 0 && part.length <= 1000));
 }
 let publishedProgram = null;
-function currentPlan() { return publishedProgram ?? (validProgram(data.program) ? data.program : null); }
+function currentPlan() { return publishedProgram ?? (validProgram(data.program) ? data.program : data.cachedPlan ?? null); }
 try {
   const stored = JSON.parse(localStorage.getItem(key));
   if (stored && Array.isArray(stored.history)) data = stored;
@@ -56,6 +56,7 @@ function save() {
   catch { showStorageWarning(); }
 }
 function armStep(session, now) {
+  session.stepStart = now;
   session.rest = 0;
   session.exerciseEnd = timed[session.index] ? now + timed[session.index] * 1000 : 0;
 }
@@ -75,6 +76,8 @@ function start() {
 function record(value, reserve = '') {
   const session = data.active;
   if (!session || session.rest || session.index >= steps.length) return;
+  session.elapsed ??= [];
+  session.elapsed[session.index] = secondsSince(session.stepStart);
   session.counts[session.index] = value;
   if (tracksReserve(session.index,session.version)) {
     session.reserve ??= {};
@@ -82,13 +85,20 @@ function record(value, reserve = '') {
     else delete session.reserve[session.index];
   }
   const seconds = restSeconds(session.index);
+  session.plannedRests ??= [];
+  session.plannedRests[session.index] = seconds;
   session.index++;
   const now = Date.now();
   if (session.index === steps.length) {
     data.history = data.history.filter(item => item.id !== session.id);
-    data.history.unshift({id:session.id, date:now, version:session.version ?? 1, counts:[...session.counts], reserve:{...session.reserve}});
+    data.history.unshift({id:session.id, date:now, version:session.version ?? 1, counts:[...session.counts], reserve:{...session.reserve}, stats:{
+      started:session.started, plannedRests:session.plannedRests, elapsed:[...session.elapsed], rests:[...(session.rests ?? [])],
+      targets:(session.plan ?? steps).map(step => step[2])
+    }});
+    byId('first').value = byId('second').value = '';
     session.exerciseEnd = 0;
   } else if (seconds) {
+    session.restStart = now;
     session.rest = now + seconds * 1000;
     session.exerciseEnd = 0;
   } else {
@@ -100,7 +110,10 @@ function record(value, reserve = '') {
 }
 function finishRest() {
   if (!data.active?.rest) return;
-  armStep(data.active, Date.now());
+  const session = data.active;
+  session.rests ??= [];
+  session.rests[session.index - 1] = secondsSince(session.restStart);
+  armStep(session, Date.now());
   save();
   render();
 }
@@ -108,6 +121,7 @@ function goBack() {
   const session = data.active;
   if (!session?.index) return;
   session.index--;
+  if (session.rests) session.rests.length = session.index;
   armStep(session, Date.now());
   save();
   render();
@@ -155,6 +169,7 @@ function renderComparison() {
   byId('historyHint').textContent = 'Здесь появятся завершённые тренировки.';
   const host = byId('comparison');
   host.replaceChildren();
+  showStats(a);
   if (!a) return;
   const table = document.createElement('table');
   const header = table.createTHead().insertRow();
@@ -202,9 +217,14 @@ function render(focus = true) {
   byId('progressText').textContent = 'Пройдено ' + index + ' из ' + steps.length;
   byId('phase').textContent = step ? step[0] : '';
   byId('exercise').textContent = resting ? 'Перерыв' : (step?.[1] ?? 'Тренировка завершена');
-  byId('plan').replaceChildren(...plan.map(([phase,name,target]) => {
+  byId('plan').replaceChildren(...plan.map(([phase,name,target],i) => {
     const item = document.createElement('li');
-    item.textContent = phase + ' · ' + name + ' — ' + target;
+    if (phase !== plan[i-1]?.[0]) item.dataset.phase = phase;
+    item.className = i < index ? 'done' : i === index ? 'current' : '';
+    const score = document.createElement('b');
+    score.textContent = i < index ? session.counts[i] + ' ✓' : target.split(' ')[0];
+    score.title = target;
+    item.append(score,name);
     return item;
   }));
   const target = step ? step[2] : 'Результат сохранён в истории';
@@ -229,12 +249,17 @@ function render(focus = true) {
     maxButton.value = max ?? '';
     maxButton.textContent = max ? 'Макс. по плану · ' + max : '';
     byId('label').textContent = 'Сколько сделал (' + step[4] + ')';
-    if (focus) { field.focus(); field.select(); }
+    if (focus && matchMedia('(pointer:fine)').matches) { field.focus(); field.select(); }
   } else {
     entryKey = null;
-    if (focus && resting) byId('skipRest').focus();
-    else if (focus && finished) byId('start').focus();
+    if (focus && resting) byId('skipRest').focus({preventScroll:true});
+    else if (focus && finished) byId('history').querySelector('summary').focus({preventScroll:true});
   }
+  if (focus && matchMedia('(max-width:760px)').matches) {
+    document.querySelector('.panel').scrollIntoView({block:'start'});
+  }
+  showPrevious(index,version);
+  showReserve();
   drawExercise(step, index);
   updateHistory();
   if (finished) {
@@ -293,13 +318,14 @@ byId('historyFile').addEventListener('change', async event => {
       && [1,2].includes(item.version ?? 1)
       && Array.isArray(item.counts) && item.counts.length === steps.length
       && item.counts.every(count => Number.isInteger(count) && count >= 0 && count <= 9999)
+      && validStats(item.stats)
       && validReserve(item.reserve,item.version,item.counts))) {
       throw new Error('Invalid workout history');
     }
     const merged = new Map(data.history.map(item => [item.id,item]));
-    for (const {id,date,version,counts,reserve} of incoming) {
+    for (const {id,date,version,counts,reserve,stats} of incoming) {
       const current = merged.get(id);
-      if (!current || date > current.date) merged.set(id,{id,date,version:version ?? 1,counts,reserve});
+      if (!current || date > current.date) merged.set(id,{id,date,version:version ?? 1,counts,reserve,stats});
     }
     const history = [...merged.values()].sort((a,b) => b.date-a.date);
     const next = {...data,history,program:plan ?? data.program ?? null};
@@ -332,12 +358,13 @@ async function loadPublishedWorkout() {
       } catch {
         // GitHub Pages also serves the latest deployed snapshot.
       }
-      const snapshot = await fetch('data/' + name + '.json',{cache:'no-store'});
+      const snapshot = await fetch('data/' + name + '.json',{cache:'no-store',signal:AbortSignal.timeout(5000)});
       if (!snapshot.ok) throw Error('GitHub data unavailable');
       return snapshot.json();
     }));
     if (!validProgram(plan) || !Array.isArray(history)) throw Error('Invalid GitHub data');
     publishedProgram = plan;
+    data.cachedPlan = plan;
     publishedIds = new Map(history.map(item => [item.id,item.date]));
     loadedPublishedHistory = true;
     const merged = new Map(history.map(item => [item.id,item]));
@@ -355,11 +382,11 @@ async function loadPublishedWorkout() {
   }
 }
 function issueFields(item) {
-  const {id,date,version,counts,reserve} = item;
+  const {id,date,version,counts,reserve,stats} = item;
   const fence = String.fromCharCode(96).repeat(3);
   return {
     title:'Тренировка · ' + dateFormat.format(date),
-    body:'<!-- calisthenics-workout -->\n' + fence + 'json\n' + JSON.stringify({id,date,version,counts,reserve}) + '\n' + fence
+    body:'<!-- calisthenics-workout -->\n' + fence + 'json\n' + JSON.stringify({id,date,version,counts,reserve,stats}) + '\n' + fence
   };
 }
 function publishWorkout() {
@@ -509,8 +536,10 @@ byId('disableAuto').addEventListener('click',() => {
 });
 byId('publish').addEventListener('click',publishWorkout);
 autoStatus(githubToken() ? 'Автосохранение включено в этом браузере.' : 'Автосохранение выключено в этом браузере. Включи его в настройках истории.');
+installStats();
 render(false);
-loadPublishedWorkout();
+byId('start').disabled = !currentPlan() && /^https?:$/.test(location.protocol);
+loadPublishedWorkout().finally(() => { byId('start').disabled = false; });
 window.addEventListener('focus',loadPublishedWorkout);
 window.addEventListener('online',loadPublishedWorkout);
 setInterval(() => {

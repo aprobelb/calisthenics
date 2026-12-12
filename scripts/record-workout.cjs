@@ -1,3 +1,4 @@
+const {validStats} = require('../stats.js');
 const fs = require('node:fs');
 const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
 const fenced = event.issue.body.match(/\x60\x60\x60json\s*([\s\S]*?)\x60\x60\x60/);
@@ -12,14 +13,14 @@ if (!item || typeof item.id !== 'string' || !/^[a-z0-9-]{1,80}$/i.test(item.id)
   || !Number.isSafeInteger(item.date) || item.date < 1 || item.date > 8640000000000000
   || ![1,2].includes(item.version ?? 1)
   || !Array.isArray(item.counts) || item.counts.length !== 18
-  || !item.counts.every(n => Number.isInteger(n) && n >= 0 && n <= 9999) || !validReserve(item)) {
+  || !item.counts.every(n => Number.isInteger(n) && n >= 0 && n <= 9999) || !validReserve(item) || !validStats(item.stats)) {
   throw new Error('Invalid workout result');
 }
 const file = 'data/history.json';
 const history = JSON.parse(fs.readFileSync(file,'utf8'));
-const {id,date,version,counts,reserve} = item;
+const {id,date,version,counts,reserve,stats} = item;
 const index = history.findIndex(saved => saved.id === id);
-if (index < 0) history.push({id,date,version:version ?? 1,counts,reserve});
-else if (history[index].date < date) history[index] = {id,date,version:version ?? 1,counts,reserve};
+if (index < 0) history.push({id,date,version:version ?? 1,counts,reserve,stats});
+else if (history[index].date < date) history[index] = {id,date,version:version ?? 1,counts,reserve,stats};
 history.sort((a,b) => b.date-a.date);
 fs.writeFileSync(file,JSON.stringify(history,null,2)+'\n');
