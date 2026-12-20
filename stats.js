@@ -1,22 +1,23 @@
-function validStats(stats) {
+function validStats(stats, version) {
+  const size = version === 3 ? 10 : 18;
   if (stats === undefined) return true;
   const duration = (n) => n === null || (Number.isSafeInteger(n) && n >= 0);
   return (
     stats &&
     Object.keys(stats).sort().join() === 'elapsed,plannedRests,rests,started,targets' &&
     Array.isArray(stats.plannedRests) &&
-    stats.plannedRests.length === 18 &&
+    stats.plannedRests.length === size &&
     stats.plannedRests.every(duration) &&
     Number.isSafeInteger(stats.started) &&
     stats.started > 0 &&
     Array.isArray(stats.elapsed) &&
-    stats.elapsed.length === 18 &&
+    stats.elapsed.length === size &&
     stats.elapsed.every(duration) &&
     Array.isArray(stats.rests) &&
-    stats.rests.length <= 17 &&
+    stats.rests.length < size &&
     stats.rests.every(duration) &&
     Array.isArray(stats.targets) &&
-    stats.targets.length === 18 &&
+    stats.targets.length === size &&
     stats.targets.every((t) => typeof t === 'string' && t.length <= 1000)
   );
 }
@@ -63,7 +64,7 @@ function showReserve() {
 function showPrevious(index, version) {
   const previous = data.history.find(
     (item) =>
-      item.id !== data.active?.id && pictureIndex(index, item.version) === pictureIndex(index, version),
+      item.version !== 3 && item.id !== data.active?.id && pictureIndex(index, item.version) === pictureIndex(index, version),
   );
   byId('previous').textContent =
     previous && index >= 6 && index < steps.length
@@ -74,6 +75,7 @@ function drawChart() {
   const [, legacy, next] = groups[byId('movement').value];
   const series = [];
   for (const item of data.history) {
+    if (item.version === 3) continue;
     const values = slots(item, legacy, next).map((i) => item.counts[i]);
     if (values.length) series.push({ date: item.date, values, total: values.reduce((a, b) => a + b, 0) });
   }
@@ -131,7 +133,7 @@ function showStats(item) {
   byId('analytics').hidden = !item;
   if (!item) return;
   drawChart();
-  const stats = validStats(item.stats) ? item.stats : undefined;
+  const stats = validStats(item.stats,item.version) ? item.stats : undefined;
   const work = item.counts.slice(6);
   const rests = stats?.rests.filter((n) => n != null) ?? [];
   const metrics = [
@@ -178,7 +180,7 @@ function showStats(item) {
   for (const title of ['Упражнение', 'Цель', 'Факт', 'Запас', 'Шаг', 'Пауза / план'])
     head.append(element('th', title));
   const body = table.createTBody();
-  const plan = item.version === 2 ? (currentPlan()?.steps ?? steps) : steps;
+  const plan = item.version === 3 ? lightPlan : item.version === 2 ? (currentPlan()?.steps ?? steps) : steps;
   item.counts.forEach((count, i) => {
     if (plan[i][0] !== plan[i - 1]?.[0]) {
       const phase = body.insertRow().insertCell();

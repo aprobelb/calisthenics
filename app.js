@@ -4,7 +4,7 @@ function drawExercise(step, index) {
   const link = byId('reference');
   caption.hidden = !step;
   if (!step) return;
-  const exerciseIndex = pictureIndex(index, data.active?.version ?? 2);
+  const exerciseIndex = pictureIndex(index, data.active?.version ?? (lightRequested ? 3 : 2));
   const picture = pictures[exerciseIndex];
   image.alt = step[1] + ' — демонстрация движения';
   if (image.getAttribute('src') !== picture.url) image.src = picture.url;
@@ -30,6 +30,7 @@ const field = byId('count');
 const key = 'calisthenics.quest.v1';
 const timed = {0:60, 5:10};
 function pictureIndex(index, version) {
+  if (version === 3) return lightPictures[index];
   if (version === 2 && index === 12) return 11;
   if (version === 2 && (index === 10 || index === 15)) return 12;
   return index < 6 ? index : 6 + (index - 6) % 5;
@@ -46,6 +47,7 @@ function currentPlan() { return publishedProgram ?? (validProgram(data.program) 
 try {
   const stored = JSON.parse(localStorage.getItem(key));
   if (stored && Array.isArray(stored.history)) data = stored;
+  if (data.active?.index === sessionLength(data.active) && (data.active.version === 3) !== lightRequested) data.active = null;
 } catch { showStorageWarning(); }
 function showStorageWarning() {
   byId('warning').hidden = false;
@@ -58,9 +60,11 @@ function save() {
 function armStep(session, now) {
   session.stepStart = now;
   session.rest = 0;
-  session.exerciseEnd = timed[session.index] ? now + timed[session.index] * 1000 : 0;
+  const seconds = session.version === 3 ? ({0:120,3:90,5:30})[session.index] : timed[session.index];
+  session.exerciseEnd = seconds ? now + seconds * 1000 : 0;
 }
 function restSeconds(index) {
+  if (data.active?.version === 3) return index >= 5 && index < 9 ? 75 : 0;
   if (index < 5 || index >= steps.length - 1) return 0;
   if (index === 10 || index === 15) return 75;
   if (index === 16 || (index === 12 && data.active?.version === 2)) return 60;
@@ -70,13 +74,14 @@ function start() {
   chime(329.63, 392);
   const now = Date.now();
   data.active = {id:String(now) + '-' + Math.random().toString(36).slice(2), started:now, version:currentPlan()?.version ?? 1, plan:currentPlan()?.steps ?? null, index:0, counts:[], rest:0, exerciseEnd:0};
+  if (lightRequested) Object.assign(data.active,{version:3,plan:lightPlan});
   armStep(data.active, now);
   save();
   render();
 }
 function record(value, reserve = '') {
   const session = data.active;
-  if (!session || session.rest || session.index >= steps.length) return;
+  if (!session || session.rest || session.index >= sessionLength(session)) return;
   session.elapsed ??= [];
   session.elapsed[session.index] = secondsSince(session.stepStart);
   session.counts[session.index] = value;
@@ -89,10 +94,10 @@ function record(value, reserve = '') {
   session.plannedRests ??= [];
   session.plannedRests[session.index] = seconds;
   session.index++;
-  if (session.index === steps.length) chime(261.63, 329.63, 392, 523.25);
+  if (session.index === sessionLength(session)) chime(261.63, 329.63, 392, 523.25);
   else if (value > 0) chime(392);
   const now = Date.now();
-  if (session.index === steps.length) {
+  if (session.index === sessionLength(session)) {
     data.history = data.history.filter(item => item.id !== session.id);
     data.history.unshift({id:session.id, date:now, version:session.version ?? 1, counts:[...session.counts], reserve:{...session.reserve}, stats:{
       started:session.started, plannedRests:session.plannedRests, elapsed:[...session.elapsed], rests:[...(session.rests ?? [])],
@@ -109,7 +114,7 @@ function record(value, reserve = '') {
   }
   save();
   render();
-  if (session.index === steps.length) autoPublish();
+  if (session.index === sessionLength(session)) autoPublish();
 }
 function finishRest() {
   if (!data.active?.rest) return;
@@ -153,7 +158,13 @@ function updateHistory() {
   const second = byId('second');
   const previous = [first.value, second.value];
   for (const [index, select] of [first,second].entries()) {
-    const options = data.history.map(item => new Option(dateFormat.format(item.date), item.id));
+    const options = data.history.map(item => new Option((item.version === 3 ? 'Лёгкая · ' : '') + dateFormat.format(item.date), item.id));
+    if (index) {
+      const current = data.history.find(item => item.id === first.value);
+      options.forEach((option,i) => {
+        option.disabled = (data.history[i].version === 3) !== (current?.version === 3);
+      });
+    }
     if (index) options.unshift(new Option('Без сравнения', ''));
     select.replaceChildren(...options);
     select.value = data.history.some(item => item.id === previous[index])
@@ -170,11 +181,14 @@ const groups = [
   ['Мёртвый жук (на сторону)',[10,15],[]],
   ['Обратные скручивания',[],[10,15]]
 ];
-function slots(item, legacy, next) { return item?.version === 2 ? next : legacy; }
+function slots(item, legacy, next) {
+  if (item?.version === 3) return ({6:[6],7:[7],9:[8],10:[9]})[next[0]] ?? [];
+  return item?.version === 2 ? next : legacy; }
 
 function renderComparison() {
   const a = data.history.find(item => item.id === byId('first').value);
-  const b = data.history.find(item => item.id === byId('second').value);
+  const b = data.history.find(item => item.id === byId('second').value && (item.version === 3) === (a?.version === 3));
+  if (!b) byId('second').value = '';
   byId('selectors').hidden = !a;
   byId('historyHint').hidden = Boolean(a);
   byId('historyHint').textContent = 'Здесь появятся завершённые тренировки.';
@@ -219,13 +233,14 @@ function render(focus = true) {
   const session = data.active;
   const index = session?.index ?? 0;
   const version = session ? (session.version ?? 1) : (currentPlan()?.version ?? 1);
-  const plan = version === 2 ? (session?.plan ?? currentPlan()?.steps ?? steps) : steps;
+  const light = session ? version === 3 : lightRequested;
+  const plan = light ? lightPlan : version === 2 ? (session?.plan ?? currentPlan()?.steps ?? steps) : steps;
   const step = plan[index];
   const resting = Boolean(session?.rest);
   const finished = !step;
-  byId('progress').max = steps.length;
+  byId('progress').max = plan.length;
   byId('progress').value = index;
-  byId('progressText').textContent = 'Пройдено ' + index + ' из ' + steps.length;
+  byId('progressText').textContent = 'Пройдено ' + index + ' из ' + plan.length;
   byId('phase').textContent = step ? step[0] : '';
   byId('exercise').textContent = resting ? 'Перерыв' : (step?.[1] ?? 'Тренировка завершена');
   byId('plan').replaceChildren(...plan.map(([phase,name,target],i) => {
@@ -272,6 +287,16 @@ function render(focus = true) {
   updateCoach();
   showPrevious(index,version);
   showReserve();
+  byId('lightInfo').hidden = !light || finished;
+  byId('switchMode').hidden = Boolean(session && !finished);
+  byId('switchMode').href = lightRequested ? './' : '?light';
+  byId('switchMode').textContent = lightRequested ? 'Обычная тренировка' : 'Лёгкая тренировка';
+  byId('stopLight').hidden = !session || !light || finished;
+  if (light) {
+    byId('previous').textContent = '';
+    byId('coach').hidden = true;
+    if (!session || finished) byId('start').textContent = lightRequested ? 'Начать лёгкую тренировку' : 'Начать обычную тренировку';
+  }
   drawExercise(step, index);
   updateHistory();
   if (finished) {
@@ -292,10 +317,17 @@ maxButton.addEventListener('click', () => {
   field.focus();
   field.select();
 });
+byId('stopLight').onclick = () => {
+  if (data.active?.version !== 3) return;
+  data.active = null;
+  save();
+  render(false);
+};
 byId('start').addEventListener('click', start);
 byId('back').addEventListener('click', goBack);
 byId('skipRest').addEventListener('click', finishRest);
-for (const id of ['first','second']) byId(id).addEventListener('change', renderComparison);
+byId('first').addEventListener('change', updateHistory);
+byId('second').addEventListener('change', renderComparison);
 
 setInterval(updateClock, 200);
 
@@ -322,17 +354,17 @@ byId('historyFile').addEventListener('change', async event => {
     const plan = validProgram(imported) ? imported : imported?.program;
     const incoming = Array.isArray(imported) ? imported : (imported?.history ?? (validProgram(plan) ? [] : null));
     if (plan && !validProgram(plan)) throw new Error('Invalid plan');
-    if (plan && data.active && data.active.index < steps.length) {
+    if (plan && data.active && data.active.index < sessionLength(data.active)) {
       status.textContent = 'Заверши текущую тренировку перед загрузкой новой программы.';
       return;
     }
     if (!Array.isArray(incoming) || !incoming.every(item => item
       && typeof item.id === 'string' && item.id.length > 0
       && Number.isSafeInteger(item.date) && item.date > 0 && item.date < 8640000000000000
-      && [1,2].includes(item.version ?? 1)
-      && Array.isArray(item.counts) && item.counts.length === steps.length
+      && [1,2,3].includes(item.version ?? 1)
+      && Array.isArray(item.counts) && item.counts.length === sessionLength(item)
       && item.counts.every(count => Number.isInteger(count) && count >= 0 && count <= 9999)
-      && validStats(item.stats)
+      && validStats(item.stats,item.version)
       && validReserve(item.reserve,item.version,item.counts))) {
       throw new Error('Invalid workout history');
     }

@@ -18,6 +18,8 @@
         <input id="volume" type="range" min="0" max="100" step="5" aria-label="Громкость сигналов" style="accent-color:var(--gold);width:125px;padding:0" />
       </div>
     </header>
+    <p><a id="switchMode" href="?light">Лёгкая тренировка</a></p>
+    <p id="lightInfo" hidden>Один круг · 10–15 минут. Начни, только если самочувствие улучшается и нет выраженной слабости. При усилении кашля, головокружении, необычной одышке, сердцебиении или боли остановись.</p>
     <p id="warning" role="alert" hidden></p>
     <div id="progressText" class="muted"></div>
     <progress id="progress" aria-label="Выполненные шаги"></progress>
@@ -70,6 +72,7 @@
             <small>Введите фактическое число. 0 — пропустить упражнение.</small>
           </form>
           <div class="row">
+            <button id="stopLight" type="button" hidden>Остановить</button>
             <button id="start" class="primary" type="button">Начать тренировку</button>
             <button id="back" type="button">Назад</button>
           </div>
@@ -154,8 +157,9 @@
   </main>
   <script src="program.js"></script>
   <script src="illustrations.js"></script>
-  <script src="coach.js?v=11"></script>
-  <script src="stats.js?v=11"></script>
+  <script src="coach.js?v=12"></script>
+  <script src="stats.js?v=12"></script>
   <script src="sound.js?v=10"></script>
-  <script src="app.js?v=11"></script>
+  <script src="light.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </html>

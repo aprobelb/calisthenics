@@ -29,7 +29,7 @@ function paceText(summary) {
 }
 
 function coachMessage(session) {
-  if (!session || session.index < 6) return '';
+  if (!session || session.version === 3 || session.index < 6) return '';
   const {index, counts, rests, plannedRests, reserve, version} = session;
   const plan = session.plan ?? steps;
   const targets = plan.map(step => step[2]);

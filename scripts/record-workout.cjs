@@ -11,9 +11,9 @@ function validReserve({reserve,version,counts}) {
 }
 if (!item || typeof item.id !== 'string' || !/^[a-z0-9-]{1,80}$/i.test(item.id)
   || !Number.isSafeInteger(item.date) || item.date < 1 || item.date > 8640000000000000
-  || ![1,2].includes(item.version ?? 1)
-  || !Array.isArray(item.counts) || item.counts.length !== 18
-  || !item.counts.every(n => Number.isInteger(n) && n >= 0 && n <= 9999) || !validReserve(item) || !validStats(item.stats)) {
+  || ![1,2,3].includes(item.version ?? 1)
+  || !Array.isArray(item.counts) || item.counts.length !== (item.version === 3 ? 10 : 18)
+  || !item.counts.every(n => Number.isInteger(n) && n >= 0 && n <= 9999) || !validReserve(item) || !validStats(item.stats,item.version)) {
   throw new Error('Invalid workout result');
 }
 const file = 'data/history.json';
