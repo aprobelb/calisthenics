@@ -44,17 +44,38 @@ function validProgram(plan) {
 }
 let publishedProgram = null;
 function currentPlan() { return publishedProgram ?? (validProgram(data.program) ? data.program : data.cachedPlan ?? null); }
+// Older clients stored both modes in active. Keep that slot for regular workouts.
+function sessions(stored) {
+  const legacyLight = stored?.active?.version === 3;
+  return {
+    active: legacyLight ? null : stored?.active ?? null,
+    lightActive: legacyLight ? stored.active : stored?.lightActive ?? null
+  };
+}
+const sessionSlot = lightRequested ? 'lightActive' : 'active';
+function persist(state) {
+  const stored = JSON.parse(localStorage.getItem(key));
+  const progress = sessions(stored);
+  progress[sessionSlot] = state.active;
+  const history = new Map(state.history.map(item => [item.id,item]));
+  for (const item of stored?.history ?? []) {
+    if (item.date > (history.get(item.id)?.date ?? 0)) history.set(item.id,item);
+  }
+  state.history = [...history.values()].sort((a,b) => b.date-a.date);
+  localStorage.setItem(key, JSON.stringify({...state,...progress}));
+}
 try {
   const stored = JSON.parse(localStorage.getItem(key));
-  if (stored && Array.isArray(stored.history)) data = stored;
-  if (data.active?.index === sessionLength(data.active) && (data.active.version === 3) !== lightRequested) data.active = null;
+  if (Array.isArray(stored?.history)) {
+    data = {...stored, active:sessions(stored)[sessionSlot]};
+  }
 } catch { showStorageWarning(); }
 function showStorageWarning() {
   byId('warning').hidden = false;
   byId('warning').textContent = 'Хранилище недоступно. В этом окне результаты сохраняются только до закрытия страницы.';
 }
 function save() {
-  try { localStorage.setItem(key, JSON.stringify(data)); }
+  try { persist(data); }
   catch { showStorageWarning(); }
 }
 function armStep(session, now) {
@@ -288,7 +309,7 @@ function render(focus = true) {
   showPrevious(index,version);
   showReserve();
   byId('lightInfo').hidden = !light || finished;
-  byId('switchMode').hidden = Boolean(session && !finished);
+  byId('switchMode').hidden = false;
   byId('switchMode').href = lightRequested ? './' : '?light';
   byId('switchMode').textContent = lightRequested ? 'Обычная тренировка' : 'Лёгкая тренировка';
   byId('stopLight').hidden = !session || !light || finished;
@@ -375,7 +396,7 @@ byId('historyFile').addEventListener('change', async event => {
     }
     const history = [...merged.values()].sort((a,b) => b.date-a.date);
     const next = {...data,history,program:plan ?? data.program ?? null};
-    localStorage.setItem(key,JSON.stringify(next));
+    persist(next);
     data = next;
     status.textContent = (plan ? 'Программа загружена. ' : '') + 'Тренировок в истории: ' + history.length;
     render(false);
