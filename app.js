@@ -249,6 +249,11 @@ function renderComparison() {
     for (const value of values) row.insertCell().textContent = value;
   }
   host.append(table);
+  if (a.extraPullups) {
+    const note = document.createElement('p');
+    note.textContent = 'Подтягивания после тренировки — ' + a.extraPullups + '. Всего за занятие — ' + (a.extraPullups + total(a,slots(a,[6,11,16],[6,11,16]))) + '.';
+    host.append(note);
+  }
 }
 function render(focus = true) {
   const session = data.active;
@@ -385,14 +390,14 @@ byId('historyFile').addEventListener('change', async event => {
       && [1,2,3].includes(item.version ?? 1)
       && Array.isArray(item.counts) && item.counts.length === sessionLength(item)
       && item.counts.every(count => Number.isInteger(count) && count >= 0 && count <= 9999)
-      && validStats(item.stats,item.version)
+      && validExtra(item.extraPullups) && validStats(item.stats,item.version)
       && validReserve(item.reserve,item.version,item.counts))) {
       throw new Error('Invalid workout history');
     }
     const merged = new Map(data.history.map(item => [item.id,item]));
-    for (const {id,date,version,counts,reserve,stats} of incoming) {
+    for (const {id,date,version,counts,reserve,stats,extraPullups} of incoming) {
       const current = merged.get(id);
-      if (!current || date > current.date) merged.set(id,{id,date,version:version ?? 1,counts,reserve,stats});
+      if (!current || date > current.date) merged.set(id,{id,date,version:version ?? 1,counts,reserve,stats,extraPullups});
     }
     const history = [...merged.values()].sort((a,b) => b.date-a.date);
     const next = {...data,history,program:plan ?? data.program ?? null};
@@ -449,11 +454,11 @@ async function loadPublishedWorkout() {
   }
 }
 function issueFields(item) {
-  const {id,date,version,counts,reserve,stats} = item;
+  const {id,date,version,counts,reserve,stats,extraPullups} = item;
   const fence = String.fromCharCode(96).repeat(3);
   return {
     title:'Тренировка · ' + dateFormat.format(date),
-    body:'<!-- calisthenics-workout -->\n' + fence + 'json\n' + JSON.stringify({id,date,version,counts,reserve,stats}) + '\n' + fence
+    body:'<!-- calisthenics-workout -->\n' + fence + 'json\n' + JSON.stringify({id,date,version,counts,reserve,stats,extraPullups}) + '\n' + fence
   };
 }
 function publishWorkout() {

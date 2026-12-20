@@ -1,3 +1,6 @@
+function validExtra(value) {
+  return value === undefined || (Number.isInteger(value) && value >= 0 && value <= 9999);
+}
 function validStats(stats, version) {
   const size = version === 3 ? 10 : 18;
   if (stats === undefined) return true;
@@ -21,7 +24,7 @@ function validStats(stats, version) {
     stats.targets.every((t) => typeof t === 'string' && t.length <= 1000)
   );
 }
-if (typeof module !== 'undefined') module.exports = { validStats };
+if (typeof module !== 'undefined') module.exports = { validStats, validExtra };
 
 function secondsSince(start) {
   return start ? Math.max(0, Math.round((Date.now() - start) / 1000)) : null;
