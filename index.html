@@ -21,6 +21,15 @@
     <p><a id="switchMode" href="?light">Лёгкая тренировка</a></p>
     <p id="lightInfo" hidden>Один круг · 10–15 минут. Начни, только если самочувствие улучшается и нет выраженной слабости. При усилении кашля, головокружении, необычной одышке, сердцебиении или боли остановись.</p>
     <p id="warning" role="alert" hidden></p>
+    <section id="syncPanel" hidden>
+      <p id="syncMessage" role="status"></p>
+      <div class="row">
+        <button id="syncNow" type="button" class="primary">Повторить отправку</button>
+        <button id="copyPending" type="button">Скопировать результат</button>
+        <button id="syncSettings" type="button">Настроить автосохранение</button>
+      </div>
+      <small id="copyStatus" role="status"></small>
+    </section>
     <div id="progressText" class="muted"></div>
     <progress id="progress" aria-label="Выполненные шаги"></progress>
     <div class="layout">
@@ -161,5 +170,5 @@
   <script src="stats.js?v=14"></script>
   <script src="sound.js?v=10"></script>
   <script src="light.js?v=12"></script>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </html>

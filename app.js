@@ -414,7 +414,48 @@ byId('historyFile').addEventListener('change', async event => {
 
 const githubRepo = 'https://github.com/aprobelb/calisthenics';
 let publishedIds = new Map();
+function pendingResults() {
+  return data.history.filter(item => item.date > (publishedIds.get(item.id) ?? 0));
+}
+function updateSyncPanel() {
+  const pending = pendingResults();
+  const token = githubToken();
+  const latest = pending[0];
+  const panel = byId('syncPanel');
+  panel.hidden = !latest || (!loadedPublishedHistory && !byId('historyStatus').textContent);
+  if (panel.hidden) return;
+  const waiting = pending.some(item => submitted.get(item.id) >= item.date);
+  const status = !loadedPublishedHistory ? 'Нет связи с историей GitHub.' :
+    waiting ? 'Отправлено, ждём подтверждения GitHub.' :
+    !token ? 'Автосохранение в этом браузере выключено.' :
+    publishing ? 'Отправляем на GitHub…' : 'Запись на GitHub пока не подтверждена.';
+  byId('syncMessage').textContent = dateFormat.format(latest.date) + ' · ' + status;
+  byId('syncNow').disabled = publishing;
+  byId('syncNow').textContent = !loadedPublishedHistory || waiting ? 'Проверить GitHub' :
+    token ? 'Повторить отправку' : 'Отправить через GitHub';
+  byId('copyPending').textContent = loadedPublishedHistory ? 'Скопировать результат' : 'Скопировать последний результат';
+}
+byId('copyPending').onclick = async () => {
+  const item = pendingResults()[0];
+  if (!item) return;
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(item));
+    byId('copyStatus').textContent = 'Результат скопирован. Вставь его в чат.';
+  } catch {
+    byId('copyStatus').textContent = 'Копирование недоступно. Скачай резервную копию в истории.';
+    byId('history').open = true;
+  }
+};
+byId('syncSettings').onclick = () => {
+  byId('history').open = byId('autoSettings').open = true;
+  byId('autoSettings').scrollIntoView();
+};
+byId('syncNow').onclick = () => {
+  if (githubToken() || !loadedPublishedHistory) loadPublishedWorkout();
+  else publishWorkout();
+};
 function updatePublishButton() {
+  updateSyncPanel();
   byId('publish').disabled = !data.history.some(item => item.date > (publishedIds.get(item.id) ?? 0));
 }
 async function loadPublishedWorkout() {
@@ -435,6 +476,7 @@ async function loadPublishedWorkout() {
       return snapshot.json();
     }));
     if (!validProgram(plan) || !Array.isArray(history)) throw Error('Invalid GitHub data');
+    byId('historyStatus').textContent = '';
     publishedProgram = plan;
     data.cachedPlan = plan;
     publishedIds = new Map(history.map(item => [item.id,item.date]));
@@ -450,6 +492,7 @@ async function loadPublishedWorkout() {
     autoPublish();
   } catch {
     byId('historyStatus').textContent = 'Данные GitHub сейчас недоступны. Можно продолжить с локальной копией.';
+    updateSyncPanel();
     if (githubToken() && !loadedPublishedHistory) autoStatus('Токен подключён. Не удалось прочитать историю из GitHub.');
   }
 }
@@ -509,16 +552,17 @@ async function autoPublish() {
   for (const [id,date] of submitted) {
     if ((publishedIds.get(id) ?? 0) >= date) submitted.delete(id);
   }
-  const pending = data.history.filter(record => record.date > (publishedIds.get(record.id) ?? 0));
+  const pending = pendingResults();
   if (!pending.length) {
     autoStatus('Автосохранение включено. История на GitHub актуальна.');
     return;
   }
-  if (submitted.size) {
+  if (pending.some(item => submitted.get(item.id) >= item.date)) {
     autoStatus('Результат отправлен. GitHub обновляет историю.');
     return;
   }
   publishing = true;
+  updateSyncPanel();
   try {
     const item = pending.at(-1);
     const response = await githubRequest('/repos/aprobelb/calisthenics/issues',token,{
@@ -538,6 +582,7 @@ async function autoPublish() {
     byId('autoSettings').open = true;
   } finally {
     publishing = false;
+    updateSyncPanel();
   }
 }
 async function enableAutosave() {
@@ -604,6 +649,7 @@ byId('githubToken').addEventListener('keydown',event => {
 byId('enableAuto').disabled = false;
 byId('disableAuto').addEventListener('click',() => {
   localStorage.removeItem(tokenKey);
+  updateSyncPanel();
   autoStatus('Автосохранение выключено.');
 });
 byId('publish').addEventListener('click',publishWorkout);
@@ -614,6 +660,9 @@ byId('start').disabled = !currentPlan() && /^https?:$/.test(location.protocol);
 loadPublishedWorkout().finally(() => { byId('start').disabled = false; });
 window.addEventListener('focus',loadPublishedWorkout);
 window.addEventListener('online',loadPublishedWorkout);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && pendingResults().length) loadPublishedWorkout();
+});
 setInterval(() => {
   if (githubToken() && submitted.size && document.visibilityState === 'visible') loadPublishedWorkout();
 },30000);
