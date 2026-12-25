@@ -29,6 +29,7 @@ function paceText(summary) {
 }
 
 function coachMessage(session) {
+  if (session?.version === 4) return cycleCoach(session);
   if (!session || session.version === 3 || session.index < 6) return '';
   const {index, counts, rests, plannedRests, reserve, version} = session;
   const plan = session.plan ?? steps;

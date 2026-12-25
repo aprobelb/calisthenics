@@ -484,3 +484,20 @@ td[colspan] {
   color: #ffdfa7;
   font-size: 15px;
 }
+#calendar {margin-bottom:18px;padding:18px}
+#days {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:14px 0}
+#days button {text-align:left;font-size:14px;padding:10px}
+#days span {display:block;font-weight:bold;margin-top:5px}
+#days button:disabled {opacity:.72}
+#cycleTip {margin:0;font-size:14px}
+#connect {margin-left:auto}
+#kg {width:95px}
+#loadHint {display:block}
+@media(max-width:760px){
+ #days {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #days button:last-child {grid-column:span 2}
+ #connect {margin-left:0}
+}
+#transfer {padding:12px;overflow-wrap:anywhere}
+#transfer input {width:100%;margin:6px 0 12px}
+#pairCode {font:bold 18px monospace;color:var(--gold);padding:10px 0}

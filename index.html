@@ -2,7 +2,7 @@
 <html lang="ru">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
     Калистеника</title
-  ><link rel="stylesheet" href="style.css?v=11" />
+  ><link rel="stylesheet" href="style.css?v=17" />
   <main>
     <header>
       <h1>Калистеника</h1>
@@ -10,7 +10,7 @@
         <a href="#analytics">Прогресс</a> · <a href="#history" id="openHistory">История</a> ·
         <a href="https://github.com/aprobelb/calisthenics">GitHub</a> ·
         <a href="https://github.com/aprobelb/calisthenics/blob/main/AGENTS.md">Для ИИ</a> ·
-        <a href="https://github.com/aprobelb/calisthenics/blob/main/data/program.json">Программа</a> ·
+        <a href="https://github.com/aprobelb/calisthenics/blob/main/cycle.js">Программа</a> ·
         <a href="https://github.com/aprobelb/calisthenics/blob/main/data/history.json">Результаты</a>
       </p>
       <div class="row">
@@ -18,7 +18,13 @@
         <input id="volume" type="range" min="0" max="100" step="5" aria-label="Громкость сигналов" style="accent-color:var(--gold);width:125px;padding:0" />
       </div>
     </header>
-    <p><a id="switchMode" href="?light">Лёгкая тренировка</a></p>
+    <section id="calendar" hidden>
+      <div class="row"><select id="week" aria-label="Неделя программы"></select><strong id="cycleSummary"></strong>
+      <button id="connect" type="button">GitHub · подключить</button></div>
+      <div id="days"></div>
+      <p id="cycleTip"></p>
+    </section>
+    <p><a href="./">12 недель</a> · <a href="?classic">Старая программа</a> · <a id="switchMode" href="?light">Лёгкая тренировка</a></p>
     <p id="lightInfo" hidden>Один круг · 10–15 минут. Начни, только если самочувствие улучшается и нет выраженной слабости. При усилении кашля, головокружении, необычной одышке, сердцебиении или боли остановись.</p>
     <p id="warning" role="alert" hidden></p>
     <section id="syncPanel" hidden>
@@ -75,6 +81,10 @@
             <button id="skipRest" class="primary" type="button">Закончить отдых</button>
           </div>
           <form id="entry" hidden>
+            <label id="loadLabel" hidden>Вес одной гантели, кг
+              <input id="kg" inputmode="decimal" type="number" min="0" max="100" step="0.01" required disabled>
+              <small id="loadHint"></small>
+            </label>
             <label id="label" for="count"></label>
             <div class="row">
               <input
@@ -120,6 +130,7 @@
       <h2>Прогресс</h2>
       <div id="metrics"></div>
       <div class="row">
+        <select id="chartType" aria-label="Тип нагрузки"><option value="strength">Силовые</option><option value="charge">Зарядки</option></select>
         <select id="movement" aria-label="Упражнение для графика"></select
         ><span id="best"></span>
       </div>
@@ -155,13 +166,30 @@
       </details>
       <details id="autoSettings">
         <summary>Автосохранение на GitHub</summary>
+<details id="transfer">
+  <summary>Перенос подключения на телефон</summary>
+  <p>На ПК создай файл и оставь вкладку открытой. Перенеси файл на свой телефон, открой его здесь и введи код с экрана ПК. После подключения удали файл.</p>
+  <button id="makeLink" type="button">Создать зашифрованный файл</button>
+  <p id="pairCode" hidden></p>
+  <label>На телефоне выбери файл подключения
+    <input type="file" id="linkFile" accept=".quest" />
+  </label>
+  <label>Код с экрана ПК
+    <input type="password" id="linkCode" autocomplete="off" maxlength="32" />
+  </label>
+  <button id="readLink" type="button">Подключить этот браузер</button>
+  <p id="linkState" role="status"></p>
+</details>
+
         <p>
-          Один раз создай
+          В каждом браузере подключи автосохранение один раз. Готовые занятия появятся на других устройствах после записи на GitHub. Незаконченные подходы остаются на этом устройстве.
+          Создай
           <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener"
             >fine-grained token</a
           >
           от аккаунта aprobelb. Выбери только репозиторий calisthenics и разрешение Issues → Read and write.
         </p>
+        <p id="syncDetail" role="status"></p>
         <div id="autoForm">
           <label for="githubToken">Токен GitHub</label>
           <div class="row">
@@ -175,9 +203,7 @@
     <details>
       <summary>Режим и техника</summary>
       <p>
-        Две тренировки в неделю, с днём отдыха между ними. Перерывы по умолчанию: 30 секунд после упражнения,
-        60 секунд после пайк-отжиманий, 75 секунд между кругами и перед финальными подходами, 60 секунд между
-        финальными подходами. Личную программу можно загрузить в разделе истории.
+        Пн, ср, пт — силовые. Вт и сб — зарядки на всё тело. Чт и вс — отдых. На 4-й и 8-й неделях нагрузка снижена. На 12-й сравни результаты с первой неделей при одинаковой технике.
       </p>
       <p>
         Справочники по технике:
@@ -188,11 +214,13 @@
   </main>
   <script src="program.js"></script>
   <script src="illustrations.js"></script>
-  <script src="coach.js?v=12"></script>
-  <script src="stats.js?v=14"></script>
+  <script src="coach.js?v=17"></script>
+  <script src="stats.js?v=17"></script>
   <script src="sound.js?v=10"></script>
-  <script src="light.js?v=12"></script>
+  <script src="light.js?v=17"></script>
   <script src="recovery.js?v=1"></script>
   <script src="mobility.js?v=3"></script>
-  <script src="app.js?v=16"></script>
+  <script src="cycle.js?v=17"></script>
+  <script src="app.js?v=17"></script>
+  <script src="transfer.js?v=1"></script>
 </html>

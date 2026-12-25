@@ -13,5 +13,6 @@ const lightPlan = [
 const lightPictures = [0,1,2,0,4,0,6,7,9,12];
 const lightRequested = new URLSearchParams(location.search).has('light');
 function sessionLength(session) {
+  if (session?.version === 4) return session.cycle.ids.length;
   return session?.version === 3 ? lightPlan.length : steps.length;
 }

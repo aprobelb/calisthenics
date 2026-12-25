@@ -4,7 +4,7 @@ function drawExercise(step, index) {
   const link = byId('reference');
   caption.hidden = !step;
   if (!step) return;
-  const exerciseIndex = pictureIndex(index, data.active?.version ?? (lightRequested ? 3 : 2));
+  const exerciseIndex = cycleEnabled ? (data.active?.cycle.ids[index] ?? 0) : pictureIndex(index, data.active?.version ?? (lightRequested ? 3 : 2));
   const picture = pictures[exerciseIndex];
   image.alt = step[1] + ' — демонстрация движения';
   if (image.getAttribute('src') !== picture.url) image.src = picture.url;
@@ -17,6 +17,10 @@ const reserveField = byId('reserve');
 const maxButton = byId('plannedMax');
 const reserveSteps = {12:'Пайк-отжимания',15:'Обратные скручивания',16:'Подтягивания'};
 function tracksReserve(index, version) {
+  if (version===4) {
+    const ids=data.active.cycle.ids;
+    return index>=6 && ids.lastIndexOf(ids[index])===index;
+  }
   return index === 16 || (version === 2 && (index === 12 || index === 15));
 }
 function validReserve(reserve, version, counts) {
@@ -48,11 +52,12 @@ function currentPlan() { return publishedProgram ?? (validProgram(data.program) 
 function sessions(stored) {
   const legacyLight = stored?.active?.version === 3;
   return {
+    cycleActive: stored?.cycleActive ?? null,
     active: legacyLight ? null : stored?.active ?? null,
     lightActive: legacyLight ? stored.active : stored?.lightActive ?? null
   };
 }
-const sessionSlot = lightRequested ? 'lightActive' : 'active';
+const sessionSlot = cycleEnabled ? 'cycleActive' : lightRequested ? 'lightActive' : 'active';
 function persist(state) {
   const stored = JSON.parse(localStorage.getItem(key));
   const progress = sessions(stored);
@@ -68,6 +73,8 @@ try {
   const stored = JSON.parse(localStorage.getItem(key));
   if (Array.isArray(stored?.history)) {
     data = {...stored, active:sessions(stored)[sessionSlot]};
+    if (cycleEnabled && data.active?.index===sessionLength(data.active) &&
+        (data.active.cycle.week!==selectedWeek || data.active.cycle.day!==selectedDay)) data.active=null;
   }
 } catch { showStorageWarning(); }
 function showStorageWarning() {
@@ -81,10 +88,11 @@ function save() {
 function armStep(session, now) {
   session.stepStart = now;
   session.rest = 0;
-  const seconds = session.version === 3 ? ({0:120,3:90,5:30})[session.index] : timed[session.index];
+  const seconds = session.version === 4 ? ({0:60,5:30})[session.index] : session.version === 3 ? ({0:120,3:90,5:30})[session.index] : timed[session.index];
   session.exerciseEnd = seconds ? now + seconds * 1000 : 0;
 }
 function restSeconds(index) {
+  if (data.active?.version===4) return cycleRest(data.active,index);
   if (data.active?.version === 3) return index >= 5 && index < 9 ? 75 : 0;
   if (index < 5 || index >= steps.length - 1) return 0;
   if (index === 10 || index === 15) return 75;
@@ -97,6 +105,7 @@ function start() {
   chime(329.63, 392);
   const now = Date.now();
   data.active = {id:String(now) + '-' + Math.random().toString(36).slice(2), started:now, version:currentPlan()?.version ?? 1, plan:currentPlan()?.steps ?? null, index:0, counts:[], rest:0, exerciseEnd:0};
+  if (cycleEnabled) Object.assign(data.active,buildCycle(selectedWeek,selectedDay));
   if (lightRequested) Object.assign(data.active,{version:3,plan:lightPlan});
   armStep(data.active, now);
   save();
@@ -108,6 +117,9 @@ function record(value, reserve = '') {
   session.elapsed ??= [];
   session.elapsed[session.index] = secondsSince(session.stepStart);
   session.counts[session.index] = value;
+  if (session.cycle) {
+    session.cycle.kg[session.index] = value && !byId('kg').disabled ? Number(byId('kg').value) : null;
+  }
   if (tracksReserve(session.index,session.version)) {
     session.reserve ??= {};
     if (value > 0 && ['0','1','2','3+'].includes(reserve)) session.reserve[session.index] = reserve;
@@ -122,7 +134,7 @@ function record(value, reserve = '') {
   const now = Date.now();
   if (session.index === sessionLength(session)) {
     data.history = data.history.filter(item => item.id !== session.id);
-    data.history.unshift({id:session.id, date:now, version:session.version ?? 1, counts:[...session.counts], reserve:{...session.reserve}, stats:{
+    data.history.unshift({cycle:session.cycle?structuredClone(session.cycle):undefined,id:session.id, date:now, version:session.version ?? 1, counts:[...session.counts], reserve:{...session.reserve}, stats:{
       started:session.started, plannedRests:session.plannedRests, elapsed:[...session.elapsed], rests:[...(session.rests ?? [])],
       targets:(session.plan ?? steps).map(step => step[2])
     }});
@@ -176,16 +188,20 @@ function updateClock() {
   clock.textContent = remaining ? Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0') : 'Время вышло';
 }
 const dateFormat = new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'medium'});
+function workoutType(item) {
+  if(item?.version===3)return 'light';
+  return item?.version===4 && charge(item.cycle.day) ? 'charge' : 'strength';
+}
 function updateHistory() {
   const first = byId('first');
   const second = byId('second');
   const previous = [first.value, second.value];
   for (const [index, select] of [first,second].entries()) {
-    const options = data.history.map(item => new Option((item.version === 3 ? 'Лёгкая · ' : '') + dateFormat.format(item.date), item.id));
+    const options = data.history.map(item => new Option(cycleLabel(item)+(item.version === 3 ? 'Лёгкая · ' : '') + dateFormat.format(item.date), item.id));
     if (index) {
       const current = data.history.find(item => item.id === first.value);
       options.forEach((option,i) => {
-        option.disabled = (data.history[i].version === 3) !== (current?.version === 3);
+        option.disabled = workoutType(data.history[i]) !== workoutType(current);
       });
     }
     if (index) options.unshift(new Option('Без сравнения', ''));
@@ -202,15 +218,20 @@ const groups = [
   ['Выпады (на ногу)',[8,13],[8,13]],
   ['Ягодичный мост',[9,14],[9,14]],
   ['Мёртвый жук (на сторону)',[10,15],[]],
-  ['Обратные скручивания',[],[10,15]]
+  ['Обратные скручивания',[],[10,15]],
+  ...[13,14,15,16,17,3,4].map(id=>[exerciseInfo(id)[0],[],[]])
 ];
 function slots(item, legacy, next) {
+  if (item?.version===4) {
+    const group=groups.findIndex(row=>row[1]===legacy);
+    return workIndices(item,[6,7,11,8,9,10,12,13,14,15,16,17,3,4][group]);
+  }
   if (item?.version === 3) return ({6:[6],7:[7],9:[8],10:[9]})[next[0]] ?? [];
   return item?.version === 2 ? next : legacy; }
 
 function renderComparison() {
   const a = data.history.find(item => item.id === byId('first').value);
-  const b = data.history.find(item => item.id === byId('second').value && (item.version === 3) === (a?.version === 3));
+  const b = data.history.find(item => item.id === byId('second').value && workoutType(item)===workoutType(a));
   if (!b) byId('second').value = '';
   byId('selectors').hidden = !a;
   byId('historyHint').hidden = Boolean(a);
@@ -236,12 +257,14 @@ function renderComparison() {
     const current = currentSlots.length ? total(a,currentSlots) : '—';
     const past = pastSlots.length ? total(b,pastSlots) : '—';
     const delta = current - past;
-    const comparable = currentSlots.length && currentSlots.length === pastSlots.length;
+    const comparable = currentSlots.length && currentSlots.length === pastSlots.length &&
+      currentSlots.every((slot,i)=>a.cycle?.kg[slot]===b.cycle?.kg[pastSlots[i]] ||
+        (a.cycle?.kg[slot]==null && b.cycle?.kg[pastSlots[i]]==null));
     const values = b ? [label,current,past,comparable ? (delta > 0 ? '+' + delta : delta) : '—'] : [label,current];
     const row = body.insertRow();
     for (const value of values) row.insertCell().textContent = value;
   });
-  for (const index of [16,12,15]) {
+  for (const index of (a.version===4 || b?.version===4 ? [] : [16,12,15])) {
     const current = a.reserve?.[index];
     const past = b?.reserve?.[index];
     if (current === undefined && past === undefined) continue;
@@ -262,7 +285,8 @@ function render(focus = true) {
   const index = session?.index ?? 0;
   const version = session ? (session.version ?? 1) : (currentPlan()?.version ?? 1);
   const light = session ? version === 3 : lightRequested;
-  const plan = light ? lightPlan : version === 2 ? (session?.plan ?? currentPlan()?.steps ?? steps) : steps;
+  calendar(session);
+  const plan = cycleEnabled ? (session?.plan ?? buildCycle(selectedWeek,selectedDay).plan) : light ? lightPlan : version === 2 ? (session?.plan ?? currentPlan()?.steps ?? steps) : steps;
   const step = plan[index];
   const resting = Boolean(session?.rest);
   const finished = !step;
@@ -289,6 +313,7 @@ function render(focus = true) {
   byId('back').hidden = !session || index === 0;
   byId('rest').hidden = !resting;
   form.hidden = !session || resting || finished;
+  cycleEntry(session,index,session && entryKey!==session.id+'/'+index);
   if (!form.hidden) {
     const currentEntry = session.id + '/' + index;
     if (entryKey !== currentEntry) {
@@ -313,7 +338,7 @@ function render(focus = true) {
     document.querySelector('.panel').scrollIntoView({block:'start'});
   }
   updateCoach();
-  showPrevious(index,version);
+  if (!cycleEnabled) showPrevious(index,version);
   showReserve();
   byId('lightInfo').hidden = !light || finished;
   mobility.hidden = Boolean(session && !finished && location.hash !== '#mobility');
@@ -330,6 +355,10 @@ function render(focus = true) {
     byId('coach').hidden = true;
     if (!session || finished) byId('start').textContent = lightRequested ? 'Начать лёгкую тренировку' : 'Начать обычную тренировку';
   }
+  if (cycleEnabled) {
+    byId('stopLight').hidden=!session || finished;
+    if (finished) byId('start').textContent='Повторить занятие';
+  }
   drawExercise(step, index);
   updateHistory();
   if (finished) {
@@ -342,7 +371,7 @@ function render(focus = true) {
 field.addEventListener('input',updateCoach);
 form.addEventListener('submit', event => {
   event.preventDefault();
-  if (field.checkValidity()) record(Number(field.value), reserveField.value);
+  if (form.checkValidity()) record(Number(field.value), reserveField.value);
 });
 maxButton.addEventListener('click', () => {
   field.value = maxButton.value;
@@ -351,7 +380,8 @@ maxButton.addEventListener('click', () => {
   field.select();
 });
 byId('stopLight').onclick = () => {
-  if (data.active?.version !== 3) return;
+  if (data.active?.version===4 && !confirm('Остановить занятие и сбросить введённые подходы?')) return;
+  if (![3,4].includes(data.active?.version)) return;
   data.active = null;
   save();
   render(false);
@@ -394,17 +424,17 @@ byId('historyFile').addEventListener('change', async event => {
     if (!Array.isArray(incoming) || !incoming.every(item => item
       && typeof item.id === 'string' && item.id.length > 0
       && Number.isSafeInteger(item.date) && item.date > 0 && item.date < 8640000000000000
-      && [1,2,3].includes(item.version ?? 1)
-      && Array.isArray(item.counts) && item.counts.length === sessionLength(item)
+      && [1,2,3,4].includes(item.version ?? 1)
+      && validCycle(item) && Array.isArray(item.counts) && item.counts.length === sessionLength(item)
       && item.counts.every(count => Number.isInteger(count) && count >= 0 && count <= 9999)
-      && validExtra(item.extraPullups) && validStats(item.stats,item.version)
-      && validReserve(item.reserve,item.version,item.counts))) {
+      && validExtra(item.extraPullups) && validStats(item.stats,item.version,item.counts.length)
+      && (item.version===4 || validReserve(item.reserve,item.version,item.counts)))) {
       throw new Error('Invalid workout history');
     }
     const merged = new Map(data.history.map(item => [item.id,item]));
-    for (const {id,date,version,counts,reserve,stats,extraPullups} of incoming) {
+    for (const {id,date,version,counts,reserve,stats,extraPullups,cycle} of incoming) {
       const current = merged.get(id);
-      if (!current || date > current.date) merged.set(id,{id,date,version:version ?? 1,counts,reserve,stats,extraPullups});
+      if (!current || date > current.date) merged.set(id,{id,date,version:version ?? 1,counts,reserve,stats,extraPullups,cycle});
     }
     const history = [...merged.values()].sort((a,b) => b.date-a.date);
     const next = {...data,history,program:plan ?? data.program ?? null};
@@ -429,6 +459,13 @@ function updateSyncPanel() {
   const token = githubToken();
   const latest = pending[0];
   const panel = byId('syncPanel');
+  byId('connect').textContent = !token ? 'GitHub · подключить' :
+    !loadedPublishedHistory ? 'GitHub · проверка' : latest ? 'GitHub · в очереди '+pending.length : 'GitHub · синхронизировано';
+  if(data.active && data.active.index===sessionLength(data.active)){
+    const synced = publishedIds.get(data.active.id)>=data.history.find(item=>item.id===data.active.id)?.date;
+    byId('target').textContent = synced ? 'Записано на GitHub' :
+      token ? 'На устройстве · ждём GitHub' : 'На устройстве · подключи GitHub для отправки';
+  }
   panel.hidden = !latest || (!loadedPublishedHistory && !byId('historyStatus').textContent);
   if (panel.hidden) return;
   const waiting = pending.some(item => submitted.get(item.id) >= item.date);
@@ -456,8 +493,10 @@ byId('copyPending').onclick = async () => {
 byId('syncSettings').onclick = () => {
   byId('history').open = byId('autoSettings').open = true;
   byId('autoSettings').scrollIntoView();
+  byId('syncDetail').textContent=byId('autoStatus').textContent;
 };
 byId('syncNow').onclick = () => {
+  syncDenied=false;
   if (githubToken() || !loadedPublishedHistory) loadPublishedWorkout();
   else publishWorkout();
 };
@@ -504,11 +543,11 @@ async function loadPublishedWorkout() {
   }
 }
 function issueFields(item) {
-  const {id,date,version,counts,reserve,stats,extraPullups} = item;
+  const {id,date,version,counts,reserve,stats,extraPullups,cycle} = item;
   const fence = String.fromCharCode(96).repeat(3);
   return {
     title:'Тренировка · ' + dateFormat.format(date),
-    body:'<!-- calisthenics-workout -->\n' + fence + 'json\n' + JSON.stringify({id,date,version,counts,reserve,stats,extraPullups}) + '\n' + fence
+    body:'<!-- calisthenics-workout -->\n' + fence + 'json\n' + JSON.stringify({id,date,version,counts,reserve,stats,extraPullups,cycle}) + '\n' + fence
   };
 }
 function publishWorkout() {
@@ -523,6 +562,7 @@ const tokenKey = 'calisthenics.github.token.v1';
 const submissionKey = 'calisthenics.github.submissions.v1';
 const api = 'https://api.github.com';
 let publishing = false;
+let syncDenied = false;
 let loadedPublishedHistory = false;
 let submitted = new Map();
 try {
@@ -547,11 +587,22 @@ function githubRequest(path, token, options = {}) {
   });
 }
 function autoStatus(text) {
-  byId('autoStatus').textContent = text;
+  byId('autoStatus').textContent = byId('syncDetail').textContent = text;
+  byId('connect').textContent=githubToken() ? 'GitHub · подключён' : 'GitHub · подключить';
 }
 async function autoPublish() {
+  if (!githubToken()) return;
+  if (navigator.locks) return navigator.locks.request('calisthenics-publish',sendPending);
+  return sendPending();
+}
+async function sendPending() {
+  try {
+    const saved=JSON.parse(localStorage.getItem(submissionKey) ?? '[]');
+    for(const [id,date] of saved) submitted.set(id,Math.max(date,submitted.get(id)??0));
+  } catch {}
+
   const token = githubToken();
-  if (!token || publishing) return;
+  if (!token || publishing || syncDenied) return;
   if (!loadedPublishedHistory) {
     autoStatus('Токен подключён. Не удалось прочитать историю из GitHub.');
     return;
@@ -583,6 +634,7 @@ async function autoPublish() {
     setTimeout(loadPublishedWorkout,12000);
   } catch (error) {
     const denied = ['401','403','404'].includes(error.message);
+    syncDenied = denied;
     autoStatus(denied
       ? 'GitHub не принял токен. Проверь доступ к calisthenics и разрешение Issues.'
       : 'Отправить результат пока не удалось. Он сохранён в этом браузере.');
@@ -592,9 +644,9 @@ async function autoPublish() {
     updateSyncPanel();
   }
 }
-async function enableAutosave() {
+async function enableAutosave(importedToken) {
   const field = byId('githubToken');
-  const token = field.value.replace(/\s/g,'');
+  const token = typeof importedToken==='string' ? importedToken : field.value.replace(/\s/g,'');
   const button = byId('enableAuto');
   if (button.disabled) return;
   if (!/^github_pat_[A-Za-z0-9_]+$/.test(token)) {
@@ -638,6 +690,7 @@ async function enableAutosave() {
       return;
     }
     field.value = '';
+    syncDenied = false;
     autoStatus('Автосохранение включено в этом браузере.');
     await loadPublishedWorkout();
   } catch {
@@ -661,8 +714,10 @@ byId('disableAuto').addEventListener('click',() => {
 });
 byId('publish').addEventListener('click',publishWorkout);
 autoStatus(githubToken() ? 'Автосохранение включено в этом браузере.' : 'Автосохранение выключено в этом браузере. Включи его в настройках истории.');
+initCalendar();
 installStats();
 render(false);
+if(location.hash==='#sync') byId('syncSettings').click();
 byId('start').disabled = !currentPlan() && /^https?:$/.test(location.protocol);
 loadPublishedWorkout().finally(() => { byId('start').disabled = false; });
 window.addEventListener('focus',loadPublishedWorkout);
@@ -671,5 +726,5 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && pendingResults().length) loadPublishedWorkout();
 });
 setInterval(() => {
-  if (githubToken() && submitted.size && document.visibilityState === 'visible') loadPublishedWorkout();
+  if (githubToken() && pendingResults().length && !syncDenied && document.visibilityState === 'visible') loadPublishedWorkout();
 },30000);
