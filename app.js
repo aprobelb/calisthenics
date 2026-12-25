@@ -92,6 +92,8 @@ function restSeconds(index) {
   return 30;
 }
 function start() {
+  mobility.open = false;
+  resetMobility();
   chime(329.63, 392);
   const now = Date.now();
   data.active = {id:String(now) + '-' + Math.random().toString(36).slice(2), started:now, version:currentPlan()?.version ?? 1, plan:currentPlan()?.steps ?? null, index:0, counts:[], rest:0, exerciseEnd:0};
@@ -314,6 +316,11 @@ function render(focus = true) {
   showPrevious(index,version);
   showReserve();
   byId('lightInfo').hidden = !light || finished;
+  mobility.hidden = Boolean(session && !finished && location.hash !== '#mobility');
+  if (mobility.hidden && mobility.open) {
+    resetMobility();
+    mobility.open = false;
+  }
   byId('switchMode').hidden = false;
   byId('switchMode').href = lightRequested ? './' : '?light';
   byId('switchMode').textContent = lightRequested ? 'Обычная тренировка' : 'Лёгкая тренировка';

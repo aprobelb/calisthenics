@@ -30,6 +30,25 @@
       </div>
       <small id="copyStatus" role="status"></small>
     </section>
+    <details id="mobility" style="margin-bottom:20px">
+      <summary>Подвижность и восстановление</summary>
+      <p>Двигайся без боли. Если колено беспокоит, пропусти движение. На каждое упражнение отведена минута.</p>
+      <div id="mobilityMenu" class="row">
+        <button type="button" data-minutes="3">Перед силовой · 3 мин</button>
+        <button type="button" data-minutes="6">День отдыха · 6 мин</button>
+      </div>
+      <div id="mobilityResult" role="status"></div>
+      <div id="mobilityCard" hidden>
+        <h3 id="mobilityTitle" aria-live="polite"></h3>
+        <p id="mobilityText"></p>
+        <small id="mobilitySource"></small>
+        <p><strong id="mobilityClock" role="timer" style="font-size:26px"></strong></p>
+        <div class="row">
+          <button type="button" class="primary" id="mobilityNext">Дальше</button>
+          <button type="button" id="mobilityStop">Остановить</button>
+        </div>
+      </div>
+    </details>
     <div id="progressText" class="muted"></div>
     <progress id="progress" aria-label="Выполненные шаги"></progress>
     <div class="layout">
@@ -170,5 +189,6 @@
   <script src="stats.js?v=14"></script>
   <script src="sound.js?v=10"></script>
   <script src="light.js?v=12"></script>
-  <script src="app.js?v=15"></script>
+  <script src="mobility.js?v=1"></script>
+  <script src="app.js?v=16"></script>
 </html>
