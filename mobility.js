@@ -10,7 +10,20 @@ const mobilitySteps = [
 const mobility = document.getElementById('mobility');
 const mobilityButton = document.getElementById('mobilityNext');
 const mobilityClock = document.getElementById('mobilityClock');
+const pauseButton = document.getElementById('mobilityPause');
 let interval;
+let pausedAt = 0;
+let deadline = 0;
+pauseButton.onclick = () => {
+  if (pausedAt) {
+    deadline += Date.now() - pausedAt;
+    pausedAt = 0;
+    pauseButton.textContent = 'Пауза';
+  } else {
+    pausedAt = Date.now();
+    pauseButton.textContent = 'Продолжить';
+  }
+};
 let position = 0;
 let lengthMinutes = 0;
 
@@ -25,33 +38,48 @@ function resetMobility() {
 function advanceMobility() {
   clearInterval(interval);
   const title = document.getElementById('mobilityTitle');
-  if (position === lengthMinutes) {
+  const full = lengthMinutes === 18;
+  const routine = full ? recovery : mobilitySteps.slice(0,lengthMinutes);
+  if (position === routine.length) {
     const complete = lengthMinutes === 3 ? 'Теперь можно перейти к основной разминке.' : 'Комплекс завершён.';
     resetMobility();
     document.getElementById('mobilityResult').textContent = complete;
     return;
   }
-  const [name, instruction, source] = mobilitySteps[position++];
+  const [name, instruction, source, clip, side] = routine[position];
+  const imageIndex = full ? clip : position;
+  const change = full ? side : [1,4].includes(position);
   const demo = document.getElementById('mobilityDemo');
-  demo.alt = name;
-  demo.src = 'assets/mobility-' + (position - 1) + '.gif';
-  title.textContent = position + ' / ' + lengthMinutes + ' · ' + name;
+  demo.hidden = imageIndex == null;
+  if (!demo.hidden) {
+    demo.alt = name;
+    demo.src = 'assets/mobility-' + imageIndex + '.gif';
+  }
+  position++;
+  title.textContent = position + ' / ' + routine.length + ' · ' + name;
   document.getElementById('mobilityText').textContent = instruction;
   document.getElementById('mobilitySource').textContent = 'ChargeMachine · ' + source;
-  mobilityButton.textContent = position === lengthMinutes ? 'Закончить' : 'Дальше';
-  const end = Date.now() + 60000;
+  mobilityButton.textContent = position === routine.length ? 'Закончить' : 'Дальше';
+  const duration = full ? 90 : 60;
+  deadline = Date.now() + duration * 1000;
+  pausedAt = 0;
+  pauseButton.hidden = false;
+  pauseButton.textContent = 'Пауза';
   let changed = false;
   function tick() {
-    const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    if (pausedAt) return;
+    const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     mobilityClock.textContent = durationText(seconds);
     if (!seconds) {
       clearInterval(interval);
       chime(392, 523.25);
+      if (full) return advanceMobility();
+      pauseButton.hidden = true;
       mobilityClock.textContent = 'Время вышло';
-    } else if (seconds <= 30 && [2,5].includes(position)) {
+    } else if (seconds <= duration / 2 && change) {
       if (!changed) chime(392);
       changed = true;
-      mobilityClock.textContent += ' · Другая сторона';
+      mobilityClock.textContent += ' · ' + (typeof change === 'string' ? change : 'Другая сторона');
     }
   }
   interval = setInterval(tick, 250);
