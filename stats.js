@@ -10,7 +10,7 @@ function validCycle(item) {
      !Array.isArray(c.ids) || !Array.isArray(c.kg) || !Array.isArray(item.counts) ||
      c.ids.length<7 || c.ids.length>40 || c.ids.length!==item.counts.length ||
      c.kg.length!==c.ids.length || !item.stats) return false;
-  return c.ids.every((id,i)=>Number.isInteger(id) && id>=0 && id<=17 &&
+  return c.ids.every((id,i)=>Number.isInteger(id) && id>=0 && id<=22 &&
     ([13,14,15,16].includes(id) && item.counts[i]>0 ?
       Number.isFinite(c.kg[i]) && c.kg[i]>=0 && c.kg[i]<=100 : c.kg[i]===null)) &&
     Object.entries(item.reserve??{}).every(([i,r])=>Number(i)>=6 &&

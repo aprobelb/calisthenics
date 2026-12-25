@@ -36,6 +36,10 @@ const cyclePictures = [
   ['pause','pull-up']
 ];
 for (const [file,slug] of cyclePictures) pictures.push({url:'assets/'+file+'.gif',source:'https://fitnessprogramer.com/exercise/'+slug+'/',credit:'FitnessProgramer'});
+for (const [i,[name,hint,credit]] of mobilitySteps.slice(0,5).entries()) {
+  cycleExercises[18+i]=[name,hint,'сек.'];
+  pictures.push({url:'assets/mobility-'+i+'.gif',source:'#mobility',credit});
+}
 function exerciseInfo(id) {
   if (cycleExercises[id]) return cycleExercises[id];
   const row = id === 10 ? steps[10] : (currentPlan()?.steps ?? steps)[id===11?12:id===12?10:id];
@@ -68,10 +72,14 @@ function cycleTarget(id,day,week) {
 }
 function buildCycle(week,day) {
   const easy=charge(day);
-  const rounds=easy ? ([1,4,8].includes(week)?1:2) : progression[week-1][4];
-  const ids=[0,1,2,3,4,0];
-  const plan=ids.map((id,i)=>[...(currentPlan()?.steps ?? steps)[id]]);
-  plan[5][2]='30 секунд';
+  const rounds=easy ? ([4,8].includes(week)?1:2) : progression[week-1][4];
+  const ids=easy ? [0,18,19,21,20,22] : [0,1,2,3,4,0];
+  const plan=ids.map(id=>{
+    if (id<18) return [...(currentPlan()?.steps ?? steps)[id]];
+    const [name,hint,unit]=exerciseInfo(id);
+    return ['Разминка',name,'60 секунд',hint,unit];
+  });
+  if (!easy) plan[5][2]='30 секунд';
   for(let r=1;r<=rounds;r++){
     for(const id of schedule[day][2]){
       const [name,cue,unit]=exerciseInfo(id);
@@ -100,7 +108,7 @@ function buildCycle(week,day) {
 function cycleRest(session,i) {
   if(i===session.plan.length-1 || i<5)return 0;
   if(i===5)return 30;
-  if(charge(session.cycle.day))return session.plan[i][0]===session.plan[i+1][0]?25:60;
+  if(charge(session.cycle.day))return session.plan[i][0]===session.plan[i+1][0]?35:60;
   return [6,7,11,14,15,16].includes(session.cycle.ids[i])?90:60;
 }
 function selectCycle(week,day) {

@@ -85,10 +85,14 @@ function save() {
   try { persist(data); }
   catch { showStorageWarning(); }
 }
+function cycleSeconds(session) {
+  const step=session.plan[session.index];
+  return step?.[4]==='сек.' ? targetLimit(step[2]) : 0;
+}
 function armStep(session, now) {
   session.stepStart = now;
   session.rest = 0;
-  const seconds = session.version === 4 ? ({0:60,5:30})[session.index] : session.version === 3 ? ({0:120,3:90,5:30})[session.index] : timed[session.index];
+  const seconds = session.version === 4 ? cycleSeconds(session) : session.version === 3 ? ({0:120,3:90,5:30})[session.index] : timed[session.index];
   session.exerciseEnd = seconds ? now + seconds * 1000 : 0;
 }
 function restSeconds(index) {
@@ -177,6 +181,14 @@ function updateClock() {
   clock.hidden = !deadline;
   if (!deadline) return;
   const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  if (session.version===4 && !session.rest && [19,22].includes(session.cycle.ids[session.index]) && remaining<=30 && remaining>0) {
+    if (session.sideSignal!==deadline) {
+      session.sideSignal=deadline;
+      chime(392);
+    }
+    clock.textContent=durationText(remaining)+' · смени сторону';
+    return;
+  }
   if (!remaining && soundedDeadline !== deadline) {
     soundedDeadline = deadline;
     if (Date.now() - deadline < 5000) {
