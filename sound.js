@@ -1,3 +1,32 @@
+const music = document.getElementById('music');
+const musicButton = document.getElementById('musicButton');
+const musicLevel = document.getElementById('musicLevel');
+const musicKey = 'calisthenics.music.volume';
+let restoreVolume;
+try { musicLevel.value = localStorage.getItem(musicKey) ?? 25; } catch {}
+
+function applyMusicLevel() {
+  music.volume = Number(musicLevel.value) / 100;
+}
+applyMusicLevel();
+musicLevel.oninput = () => {
+  applyMusicLevel();
+  try { localStorage.setItem(musicKey, musicLevel.value); } catch {}
+};
+function showMusicState() {
+  musicButton.textContent = music.paused ? '▶ Музыка' : 'Ⅱ Пауза';
+  musicButton.setAttribute('aria-pressed', String(!music.paused));
+}
+music.onplaying = music.onpause = showMusicState;
+musicButton.onclick = async () => {
+  if (!music.paused) return music.pause();
+  try {
+    await music.play();
+  } catch {
+    musicButton.textContent = 'Повторить запуск';
+  }
+};
+
 const chime = (() => {
   const slider = document.getElementById('volume');
   const toggle = document.getElementById('sound');
@@ -10,7 +39,7 @@ const chime = (() => {
   function update() {
     const level = Number(slider.value);
     if (level) previous = level;
-    toggle.textContent = level ? '♫ Звук ' + level + '%' : 'Звук выключен';
+    toggle.textContent = level ? 'Сигналы ' + level + '%' : 'Сигналы выкл.';
     toggle.setAttribute('aria-pressed', String(level > 0));
     if (!level && context) {
       context.close().catch(() => {});
@@ -30,6 +59,11 @@ const chime = (() => {
   function play(...notes) {
     if (!context || !Number(slider.value)) return;
     try {
+      if (!music.paused) {
+        clearTimeout(restoreVolume);
+        music.volume = Number(musicLevel.value) / 400;
+        restoreVolume = setTimeout(applyMusicLevel, 1100);
+      }
       const start = context.currentTime;
       notes.forEach((frequency, index) => {
         const time = start + index * 0.145;

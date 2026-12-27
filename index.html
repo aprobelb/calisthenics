@@ -17,6 +17,12 @@
         <button type="button" id="sound">♫ Звук</button>
         <input id="volume" type="range" min="0" max="100" step="5" aria-label="Громкость сигналов" style="accent-color:var(--gold);width:125px;padding:0" />
       </div>
+      <div class="row">
+        <audio id="music" src="assets/training.mp3" preload="none" loop></audio>
+        <button type="button" id="musicButton" aria-pressed="false">▶ Музыка</button>
+        <input type="range" id="musicLevel" min="0" max="100" step="5" value="25"
+          aria-label="Громкость музыки" style="accent-color:var(--gold);width:125px;padding:0">
+      </div>
     </header>
     <section id="calendar" hidden>
       <div class="row"><select id="week" aria-label="Неделя программы"></select><strong id="cycleSummary"></strong>
@@ -216,7 +222,7 @@
   <script src="illustrations.js"></script>
   <script src="coach.js?v=17"></script>
   <script src="stats.js?v=18"></script>
-  <script src="sound.js?v=10"></script>
+  <script src="sound.js?v=19"></script>
   <script src="light.js?v=17"></script>
   <script src="recovery.js?v=1"></script>
   <script src="mobility.js?v=3"></script>
