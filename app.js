@@ -338,13 +338,13 @@ function render(focus = true) {
     const max = targetCount?.[2] ?? targetCount?.[1];
     maxButton.hidden = !max;
     maxButton.value = max ?? '';
+    field.placeholder = max ? '↵ ' + max : '';
     maxButton.textContent = max ? 'Макс. по плану · ' + max : '';
     byId('label').textContent = 'Сколько сделал (' + step[4] + ')';
     if (focus && matchMedia('(pointer:fine)').matches) { field.focus(); field.select(); }
   } else {
     entryKey = null;
-    if (focus && resting) byId('skipRest').focus({preventScroll:true});
-    else if (focus && finished) byId('history').querySelector('summary').focus({preventScroll:true});
+    if (focus && finished) byId('history').querySelector('summary').focus({preventScroll:true});
   }
   if (focus && matchMedia('(max-width:760px)').matches) {
     document.querySelector('.panel').scrollIntoView({block:'start'});
@@ -379,8 +379,20 @@ function render(focus = true) {
   }
   updatePublishButton();
   updateClock();
+  if (focus && session?.rest) byId('clock').focus({preventScroll:true});
 }
 field.addEventListener('input',updateCoach);
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
+  if (event.repeat && (form.contains(event.target) || event.target === byId('skipRest') || event.target === byId('start'))) {
+    event.preventDefault();
+    return;
+  }
+  if (form.hidden || event.target !== field || field.value !== '' || maxButton.hidden) return;
+  event.preventDefault();
+  field.value = maxButton.value;
+  form.requestSubmit();
+});
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (form.checkValidity()) record(Number(field.value), reserveField.value);

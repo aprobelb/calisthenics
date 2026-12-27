@@ -82,7 +82,7 @@
 
           <p id="coach" role="status" hidden></p>
           <p id="previous" class="muted"></p>
-          <output id="clock" role="timer" aria-label="Таймер"></output>
+          <output id="clock" tabindex="-1" role="timer" aria-label="Таймер"></output>
           <div id="rest" class="row" hidden>
             <button id="skipRest" class="primary" type="button">Закончить отдых</button>
           </div>
@@ -116,7 +116,7 @@
               </select>
             </label>
             <div id="choices" class="row"></div>
-            <small>Введите фактическое число. 0 — пропустить упражнение.</small>
+            <small>Enter в пустом поле — записать максимум по плану. 0 — пропустить упражнение.</small>
           </form>
           <div class="row">
             <button id="stopLight" type="button" hidden>Остановить</button>
@@ -227,6 +227,6 @@
   <script src="recovery.js?v=1"></script>
   <script src="mobility.js?v=3"></script>
   <script src="cycle.js?v=18"></script>
-  <script src="app.js?v=18"></script>
+  <script src="app.js?v=19"></script>
   <script src="transfer.js?v=1"></script>
 </html>
