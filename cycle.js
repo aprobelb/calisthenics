@@ -1,7 +1,7 @@
 const schedule = [
   ['Пн','А · Турник и отжимания',[6,7,8,11,12]],
   ['Вт','Зарядка · Контроль тела',[4,8,10,9,3]],
-  ['Ср','Б · Гантели и ноги',[13,15,16,14,10]],
+  ['Ср','Б · Турник, гантели и ноги',[13,15,16,14,10]],
   ['Пт','В · Смешанная',[6,7,13,14,12]],
   ['Сб','Зарядка · Динамика',[3,7,8,9,10]]
 ];
@@ -86,6 +86,15 @@ function buildCycle(week,day) {
     return ['Разминка',name,'60 секунд',hint,unit];
   });
   plan[5][2]='30 секунд';
+  if(day===2){
+    const deload=[4,8].includes(week);
+    const sets=deload?2:3;
+    for(let n=1;n<=sets;n++){
+      ids.push(17);
+      plan.push(['Турник · подход '+n+' из '+sets,exerciseInfo(17)[0],deload?'1 повт.':'1–2 повт.',
+        'Прямой хват. Подними подбородок выше перекладины без рывка, замри на секунду и плавно опустись. Если тяжело, сделай один. Оставь два повтора в запасе. Отдых 90–120 секунд.','повт.']);
+    }
+  }
   for(let r=1;r<=rounds;r++){
     for(const id of schedule[day][2]){
       const [name,cue,unit]=exerciseInfo(id);
@@ -115,6 +124,7 @@ function cycleRest(session,i) {
   if(isMachine(session))return i===session.plan.length-1?0:[4,8].includes(session.cycle.week)?20:15;
   if(i===session.plan.length-1 || i<5)return 0;
   if(i===5)return 30;
+  if(session.cycle.day===2 && session.cycle.ids[i]===17)return 105;
   if(charge(session.cycle.day))return session.plan[i][0]===session.plan[i+1][0]?35:60;
   return [6,7,11,14,15,16].includes(session.cycle.ids[i])?90:60;
 }
