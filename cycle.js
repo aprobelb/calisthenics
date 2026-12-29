@@ -40,6 +40,12 @@ for (const [i,[name,hint,credit]] of mobilitySteps.slice(0,5).entries()) {
   cycleExercises[18+i]=[name,hint,'сек.'];
   pictures.push({url:'assets/mobility-'+i+'.gif',source:'#mobility',credit});
 }
+machineMoves.forEach(([lesson,t,name,cue],n)=>{
+  const id=n+23;
+  cycleExercises[id]=[name,cue,'сек.'];
+  const url=id===64?'assets/mobility-5.gif':'assets/machine/'+id+'.gif';
+  pictures.push({url,source:url,credit:'ChargeMachine · № '+lesson+' · '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0')});
+});
 function exerciseInfo(id) {
   if (cycleExercises[id]) return cycleExercises[id];
   const row = id === 10 ? steps[10] : (currentPlan()?.steps ?? steps)[id===11?12:id===12?10:id];
@@ -71,15 +77,15 @@ function cycleTarget(id,day,week) {
   return goal;
 }
 function buildCycle(week,day) {
-  const easy=charge(day);
-  const rounds=easy ? ([4,8].includes(week)?1:2) : progression[week-1][4];
-  const ids=easy ? [0,18,19,21,20,22] : [0,1,2,3,4,0];
+  if(charge(day))return buildMachine(week,day);
+  const rounds=progression[week-1][4];
+  const ids=[0,1,2,3,4,0];
   const plan=ids.map(id=>{
     if (id<18) return [...(currentPlan()?.steps ?? steps)[id]];
     const [name,hint,unit]=exerciseInfo(id);
     return ['Разминка',name,'60 секунд',hint,unit];
   });
-  if (!easy) plan[5][2]='30 секунд';
+  plan[5][2]='30 секунд';
   for(let r=1;r<=rounds;r++){
     for(const id of schedule[day][2]){
       const [name,cue,unit]=exerciseInfo(id);
@@ -92,7 +98,7 @@ function buildCycle(week,day) {
       ids.push(id);
     }
   }
-  if (!easy && day!==2 && rounds===2 && ![4,8].includes(week)){
+  if (day!==2 && rounds===2 && ![4,8].includes(week)){
     for (const id of [6,7]){
       const [name,cue]=exerciseInfo(id);
       plan.push(['Финальный подход',name,cycleTarget(id,day,week)+' повт.',cue]);
@@ -106,6 +112,7 @@ function buildCycle(week,day) {
   return {version:4,plan,cycle:{week,day,ids,kg:[]}};
 }
 function cycleRest(session,i) {
+  if(isMachine(session))return i===session.plan.length-1?0:[4,8].includes(session.cycle.week)?20:15;
   if(i===session.plan.length-1 || i<5)return 0;
   if(i===5)return 30;
   if(charge(session.cycle.day))return session.plan[i][0]===session.plan[i+1][0]?35:60;
@@ -141,7 +148,7 @@ function calendar(session) {
     const date=new Date(cycleStart+86400000*((selectedWeek-1)*7+offsets[i]));
     const button=element('button',label+' · '+date.toLocaleDateString('ru',{day:'2-digit',month:'2-digit',timeZone:'UTC'}));
     const completed=done.has(selectedWeek+'-'+i);
-    button.append(element('span',title+(completed?' ✓':'')));
+    button.append(element('span',(charge(i)?'Зарядка · '+machineDays[machineIndex(selectedWeek,i)][0]:title)+(completed?' ✓':'')));
     button.disabled=Boolean(locked);
     button.setAttribute('aria-pressed',String(i===selectedDay));
     button.onclick=()=>selectCycle(selectedWeek,i);
@@ -150,11 +157,11 @@ function calendar(session) {
   const easy=charge(selectedDay);
   const restDay=todayNumber>=0 && todayNumber<84 && !offsets.includes(todayNumber%7);
   const intro=todayNumber<0?'Старт 28 декабря. ':restDay?'Сегодня отдых. ':'';
-  byId('cycleTip').textContent=intro+(easy?'Зарядка на всё тело · оставь 3–4 повтора в запасе.':'Силовая · оставь 2 повтора в запасе. Цели можно снизить по самочувствию.');
+  byId('cycleTip').textContent=intro+(easy?machineTip(selectedWeek,selectedDay):'Силовая · оставь 2 повтора в запасе. Цели можно снизить по самочувствию.');
 }
 function displayWeight(item,i) {
   const weight=item.cycle?.kg[i];
-  return item.counts[i]+(weight==null?'':' × '+weight+' кг');
+  return item.counts[i]+(isMachine(item)?' с':'')+(weight==null?'':' × '+weight+' кг');
 }
 function cycleEntry(session,index,newEntry) {
   const id=session?.cycle?.ids[index];
@@ -174,6 +181,7 @@ function cycleEntry(session,index,newEntry) {
     ? 'Если все цели выполнены, можно попробовать минимальную прибавку веса.' : 'Начни с лёгкого веса. Для варианта без веса укажи 0.';
 }
 function cycleCoach(s){
+  if(isMachine(s))return s.index===s.plan.length-1?'После таймера нажми «Записать», чтобы сохранить зарядку.':'';
   const i=s.index;
   if(i<6 || i>=s.plan.length)return '';
   const last=i-1;

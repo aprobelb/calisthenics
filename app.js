@@ -4,8 +4,9 @@ function drawExercise(step, index) {
   const link = byId('reference');
   caption.hidden = !step;
   if (!step) return;
-  const exerciseIndex = cycleEnabled ? (data.active?.cycle.ids[index] ?? 0) : pictureIndex(index, data.active?.version ?? (lightRequested ? 3 : 2));
+  const exerciseIndex = cycleEnabled ? (data.active?.cycle.ids[index] ?? (charge(selectedDay)?machineDays[machineIndex(selectedWeek,selectedDay)][2][index]:0)) : pictureIndex(index, data.active?.version ?? (lightRequested ? 3 : 2));
   const picture = pictures[exerciseIndex];
+  image.classList.toggle("machine",exerciseIndex>=23);
   image.alt = step[1] + ' — демонстрация движения';
   if (image.getAttribute('src') !== picture.url) image.src = picture.url;
   link.href = picture.source;
@@ -19,7 +20,7 @@ const reserveSteps = {12:'Пайк-отжимания',15:'Обратные ск
 function tracksReserve(index, version) {
   if (version===4) {
     const ids=data.active.cycle.ids;
-    return index>=6 && ids.lastIndexOf(ids[index])===index;
+    return !isMachine(data.active) && index>=6 && ids.lastIndexOf(ids[index])===index;
   }
   return index === 16 || (version === 2 && (index === 12 || index === 15));
 }
@@ -90,6 +91,8 @@ function cycleSeconds(session) {
   return step?.[4]==='сек.' ? targetLimit(step[2]) : 0;
 }
 function armStep(session, now) {
+  delete session.pausedAt;
+  gameKey=sideKey='';
   session.stepStart = now;
   session.rest = 0;
   const seconds = session.version === 4 ? cycleSeconds(session) : session.version === 3 ? ({0:120,3:90,5:30})[session.index] : timed[session.index];
@@ -118,6 +121,7 @@ function start() {
 function record(value, reserve = '') {
   const session = data.active;
   if (!session || session.rest || session.index >= sessionLength(session)) return;
+  if(session.pausedAt)return;
   session.elapsed ??= [];
   session.elapsed[session.index] = secondsSince(session.stepStart);
   session.counts[session.index] = value;
@@ -156,7 +160,7 @@ function record(value, reserve = '') {
   if (session.index === sessionLength(session)) autoPublish();
 }
 function finishRest() {
-  if (!data.active?.rest) return;
+  if (!data.active?.rest || data.active.pausedAt) return;
   const session = data.active;
   session.rests ??= [];
   session.rests[session.index - 1] = secondsSince(session.restStart);
@@ -180,7 +184,9 @@ function updateClock() {
   const deadline = session?.rest || session?.exerciseEnd;
   clock.hidden = !deadline;
   if (!deadline) return;
+  if(session.pausedAt){clock.textContent='Пауза · '+durationText(Math.max(0,Math.ceil((deadline-session.pausedAt)/1000)));return;}
   const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  if(isMachine(session) && !session.rest && guideTick(session,remaining))return;
   if (session.version===4 && !session.rest && [19,22].includes(session.cycle.ids[session.index]) && remaining<=30 && remaining>0) {
     if (session.sideSignal!==deadline) {
       session.sideSignal=deadline;
@@ -231,12 +237,13 @@ const groups = [
   ['Ягодичный мост',[9,14],[9,14]],
   ['Мёртвый жук (на сторону)',[10,15],[]],
   ['Обратные скручивания',[],[10,15]],
-  ...[13,14,15,16,17,3,4].map(id=>[exerciseInfo(id)[0],[],[]])
+  ...[13,14,15,16,17,3,4].map(id=>[exerciseInfo(id)[0],[],[]]),
+  ...machineMoves.map((row,i)=>[row[2]+' · с',[],[],i+23])
 ];
 function slots(item, legacy, next) {
   if (item?.version===4) {
     const group=groups.findIndex(row=>row[1]===legacy);
-    return workIndices(item,[6,7,11,8,9,10,12,13,14,15,16,17,3,4][group]);
+    return workIndices(item,groups[group][3]??[6,7,11,8,9,10,12,13,14,15,16,17,3,4][group]);
   }
   if (item?.version === 3) return ({6:[6],7:[7],9:[8],10:[9]})[next[0]] ?? [];
   return item?.version === 2 ? next : legacy; }
@@ -254,7 +261,7 @@ function renderComparison() {
   if (!a) return;
   const table = document.createElement('table');
   const header = table.createTHead().insertRow();
-  for (const label of b ? ['Упражнение','Первая','Вторая','Разница'] : ['Упражнение','Повторы']) {
+  for (const label of b ? ['Упражнение','Первая','Вторая','Разница'] : ['Упражнение',isMachine(a)?'Секунды':'Повторы']) {
     const cell = document.createElement('th');
     cell.scope = 'col';
     cell.textContent = label;
@@ -371,6 +378,8 @@ function render(focus = true) {
     byId('stopLight').hidden=!session || finished;
     if (finished) byId('start').textContent='Повторить занятие';
   }
+  guideControls(session,cycleEnabled && !finished && (session?isMachine(session):charge(selectedDay)));
+  if(session?.pausedAt){form.hidden=true;byId('rest').hidden=true;}
   drawExercise(step, index);
   updateHistory();
   if (finished) {
@@ -738,6 +747,7 @@ byId('disableAuto').addEventListener('click',() => {
 });
 byId('publish').addEventListener('click',publishWorkout);
 autoStatus(githubToken() ? 'Автосохранение включено в этом браузере.' : 'Автосохранение выключено в этом браузере. Включи его в настройках истории.');
+initGuide();
 initCalendar();
 installStats();
 render(false);

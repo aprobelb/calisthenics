@@ -10,7 +10,7 @@ function validCycle(item) {
      !Array.isArray(c.ids) || !Array.isArray(c.kg) || !Array.isArray(item.counts) ||
      c.ids.length<7 || c.ids.length>40 || c.ids.length!==item.counts.length ||
      c.kg.length!==c.ids.length || !item.stats) return false;
-  return c.ids.every((id,i)=>Number.isInteger(id) && id>=0 && id<=22 &&
+  return c.ids.every((id,i)=>Number.isInteger(id) && id>=0 && id<=64 &&
     ([13,14,15,16].includes(id) && item.counts[i]>0 ?
       Number.isFinite(c.kg[i]) && c.kg[i]>=0 && c.kg[i]<=100 : c.kg[i]===null)) &&
     Object.entries(item.reserve??{}).every(([i,r])=>Number(i)>=6 &&
@@ -131,7 +131,7 @@ function drawChart() {
   const sum = attempts.reduce((a, b) => a + b, 0);
   const average = attempts.length ? (sum / attempts.length).toFixed(1) : '—';
   const metrics = [
-    ['Всего повторов', sum],
+    [Number(byId('movement').value)>=14?'Всего секунд':'Всего повторов', sum],
     ['В среднем за подход', average],
     ['Лучший итог за ' + latest.values.length + ' подх.', Math.max(...comparable.map((s) => s.total))],
     ['Пропущено подходов', series.flatMap((s) => s.values).length - attempts.length],
@@ -175,7 +175,7 @@ function showStats(item) {
   );
   const host = byId('breakdown');
   host.replaceChildren(
-    element('p', `Выполнено ${work.filter(Boolean).length} из ${work.length} рабочих подходов`),
+    element('p', isMachine(item)?'Зарядка · '+durationText(item.counts.reduce((a,b)=>a+b,0))+' по записи · '+item.counts.filter(Boolean).length+' из '+item.counts.length+' движений':`Выполнено ${work.filter(Boolean).length} из ${work.length} рабочих подходов`),
   );
   const preceding = data.history.find((other) => other.date < item.date);
   if (preceding) {
@@ -196,7 +196,7 @@ function showStats(item) {
       ),
     );
     host.append(
-      element('small', 'Время шага включает ввод результата и время в фоне. Пауза измерена от записи результата до окончания таймера или нажатия «Закончить отдых».'),
+      element('small', isMachine(item)?'Секунды заполняются по таймеру или вручную. Общее время включает остановки, время шага исключает паузу.':'Время шага включает ввод результата и время в фоне. Пауза измерена от записи результата до окончания таймера или нажатия «Закончить отдых».'),
     );
   }
   const table = element('table', '');
@@ -204,7 +204,7 @@ function showStats(item) {
   for (const title of ['Упражнение', 'Цель', 'Факт', 'Запас', 'Шаг', 'Пауза / план'])
     head.append(element('th', title));
   const body = table.createTBody();
-  const plan = item.version===4 ? item.cycle.ids.map((id,i)=>[i<6?'Разминка':'Основная часть',exerciseInfo(id)[0]]) : item.version === 3 ? lightPlan : item.version === 2 ? (currentPlan()?.steps ?? steps) : steps;
+  const plan = item.version===4 ? item.cycle.ids.map((id,i)=>[isMachine(item)?buildMachine(item.cycle.week,item.cycle.day).plan[i]?.[0]??'Зарядка':i<6?'Разминка':'Основная часть',exerciseInfo(id)[0]]) : item.version === 3 ? lightPlan : item.version === 2 ? (currentPlan()?.steps ?? steps) : steps;
   item.counts.forEach((count, i) => {
     if (plan[i][0] !== plan[i - 1]?.[0]) {
       const phase = body.insertRow().insertCell();

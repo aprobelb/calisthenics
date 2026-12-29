@@ -501,3 +501,9 @@ td[colspan] {
 #transfer {padding:12px;overflow-wrap:anywhere}
 #transfer input {width:100%;margin:6px 0 12px}
 #pairCode {font:bold 18px monospace;color:var(--gold);padding:10px 0}
+
+#pose.machine {filter:none;mix-blend-mode:normal;background:#171618;height:auto;aspect-ratio:16/9;}
+#guide small {display:block;margin:.6rem 0;color:#e7cba6;line-height:1.4}
+#guide small[hidden]{display:none}
+#guide button{padding:.55rem .7rem;font-size:.94rem}
+.panel:has(#pose.machine) #picture{background:#171618}
